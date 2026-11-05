@@ -1,7 +1,9 @@
 {
   "$schema": "https://turborepo.com/schema.json",
   "globalDependencies": ["tsconfig.base.json"],
-  "remoteCache": { "signature": true },
+  "remoteCache": {
+    "signature": true
+  },
   "tasks": {
     "typecheck": {
       "dependsOn": ["^typecheck"],
@@ -14,10 +16,6 @@
     "//#typecheck:tsc-scripts": {
       "outputs": []
     },
-    "@rat-stack/site#typecheck:tsc": {
-      "dependsOn": ["@rat-stack/site#generate", "^typecheck:tsc"],
-      "outputs": []
-    },
     "@rat-stack/web#typecheck:tsc": {
       "dependsOn": ["^build", "^typecheck:tsc"],
       "outputs": []
@@ -27,10 +25,6 @@
       "outputs": []
     },
     "//#typecheck:fast-scripts": {
-      "outputs": []
-    },
-    "@rat-stack/site#typecheck:fast": {
-      "dependsOn": ["@rat-stack/site#generate", "^typecheck:fast"],
       "outputs": []
     },
     "@rat-stack/web#typecheck:fast": {
@@ -46,7 +40,7 @@
       "outputs": []
     },
     "//#lint": {
-      "dependsOn": ["@rat-stack/site#generate"],
+      "dependsOn": [],
       "outputs": []
     },
     "//#typecheck-scripts": {
@@ -65,171 +59,17 @@
       ],
       "outputs": []
     },
-    "@rat-stack/site#generate": {
-      "dependsOn": ["^build"],
-      "cache": false,
-      "outputs": [
-        "src/bundled-content.generated.ts",
-        "src/interest-pages.generated.ts",
-        "src/rat-icons.generated.ts",
-        "dist/content/**",
-        "dist/reader-source.json"
-      ],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/.brain/**",
-        "$TURBO_ROOT$/skills/**",
-        "$TURBO_ROOT$/assets/**",
-        "$TURBO_ROOT$/AGENTS.md",
-        "$TURBO_ROOT$/VISION.md",
-        "$TURBO_ROOT$/README.md",
-        "$TURBO_ROOT$/vendor/README.md",
-        "$TURBO_ROOT$/package.json",
-        "$TURBO_ROOT$/apps/**",
-        "$TURBO_ROOT$/packages/**",
-        "$TURBO_ROOT$/scripts/**",
-        "$TURBO_ROOT$/tools/**",
-        "$TURBO_ROOT$/*.config.ts",
-        "!$TURBO_ROOT$/apps/**/node_modules/**",
-        "!$TURBO_ROOT$/packages/**/node_modules/**",
-        "!$TURBO_ROOT$/apps/**/dist/**",
-        "!$TURBO_ROOT$/packages/**/dist/**",
-        "!$TURBO_ROOT$/apps/**/.turbo/**",
-        "!$TURBO_ROOT$/packages/**/.turbo/**",
-        "!$TURBO_ROOT$/apps/**/*.generated.ts",
-        "!$TURBO_ROOT$/packages/**/*.generated.ts",
-        "!$TURBO_ROOT$/tools/oxlint/anti-slop/**"
-      ]
-    },
-    "@rat-stack/site#typecheck": {
-      "dependsOn": ["@rat-stack/site#generate", "^typecheck"],
-      "outputs": [],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/.brain/**",
-        "$TURBO_ROOT$/skills/**",
-        "$TURBO_ROOT$/assets/**",
-        "$TURBO_ROOT$/AGENTS.md",
-        "$TURBO_ROOT$/VISION.md",
-        "$TURBO_ROOT$/README.md",
-        "$TURBO_ROOT$/vendor/README.md",
-        "$TURBO_ROOT$/package.json",
-        "$TURBO_ROOT$/apps/**",
-        "$TURBO_ROOT$/packages/**",
-        "$TURBO_ROOT$/scripts/**",
-        "$TURBO_ROOT$/tools/**",
-        "$TURBO_ROOT$/*.config.ts",
-        "!$TURBO_ROOT$/apps/**/node_modules/**",
-        "!$TURBO_ROOT$/packages/**/node_modules/**",
-        "!$TURBO_ROOT$/apps/**/dist/**",
-        "!$TURBO_ROOT$/packages/**/dist/**",
-        "!$TURBO_ROOT$/apps/**/.turbo/**",
-        "!$TURBO_ROOT$/packages/**/.turbo/**",
-        "!$TURBO_ROOT$/apps/**/*.generated.ts",
-        "!$TURBO_ROOT$/packages/**/*.generated.ts",
-        "!$TURBO_ROOT$/tools/oxlint/anti-slop/**"
-      ]
-    },
-    "@rat-stack/site#build": {
-      "dependsOn": ["@rat-stack/site#generate", "^build"],
-      "outputs": ["dist/**", "!dist/content/**", "!dist/reader-source.json"],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/.brain/**",
-        "$TURBO_ROOT$/skills/**",
-        "$TURBO_ROOT$/assets/**",
-        "$TURBO_ROOT$/AGENTS.md",
-        "$TURBO_ROOT$/VISION.md",
-        "$TURBO_ROOT$/README.md",
-        "$TURBO_ROOT$/vendor/README.md",
-        "$TURBO_ROOT$/package.json",
-        "$TURBO_ROOT$/apps/**",
-        "$TURBO_ROOT$/packages/**",
-        "$TURBO_ROOT$/scripts/**",
-        "$TURBO_ROOT$/tools/**",
-        "$TURBO_ROOT$/*.config.ts",
-        "!$TURBO_ROOT$/apps/**/node_modules/**",
-        "!$TURBO_ROOT$/packages/**/node_modules/**",
-        "!$TURBO_ROOT$/apps/**/dist/**",
-        "!$TURBO_ROOT$/packages/**/dist/**",
-        "!$TURBO_ROOT$/apps/**/.turbo/**",
-        "!$TURBO_ROOT$/packages/**/.turbo/**",
-        "!$TURBO_ROOT$/apps/**/*.generated.ts",
-        "!$TURBO_ROOT$/packages/**/*.generated.ts",
-        "!$TURBO_ROOT$/tools/oxlint/anti-slop/**"
-      ]
-    },
     "@rat-stack/infra#test": {
-      "dependsOn": ["^build", "@rat-stack/web#build", "@rat-stack/web#test"],
-      "outputs": [],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/apps/web/src/**"]
+      "dependsOn": ["^build", "@rat-stack/web#build"],
+      "outputs": []
     },
     "@rat-stack/web#typecheck": {
       "dependsOn": ["^build", "^typecheck"],
       "outputs": []
     },
-    "@rat-stack/site#test": {
-      "dependsOn": ["build"],
-      "outputs": [],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/.brain/**",
-        "$TURBO_ROOT$/skills/**",
-        "$TURBO_ROOT$/assets/**",
-        "$TURBO_ROOT$/AGENTS.md",
-        "$TURBO_ROOT$/VISION.md",
-        "$TURBO_ROOT$/README.md",
-        "$TURBO_ROOT$/vendor/README.md",
-        "$TURBO_ROOT$/package.json",
-        "$TURBO_ROOT$/apps/**",
-        "$TURBO_ROOT$/packages/**",
-        "$TURBO_ROOT$/scripts/**",
-        "$TURBO_ROOT$/tools/**",
-        "$TURBO_ROOT$/*.config.ts",
-        "!$TURBO_ROOT$/apps/**/node_modules/**",
-        "!$TURBO_ROOT$/packages/**/node_modules/**",
-        "!$TURBO_ROOT$/apps/**/dist/**",
-        "!$TURBO_ROOT$/packages/**/dist/**",
-        "!$TURBO_ROOT$/apps/**/.turbo/**",
-        "!$TURBO_ROOT$/packages/**/.turbo/**",
-        "!$TURBO_ROOT$/apps/**/*.generated.ts",
-        "!$TURBO_ROOT$/packages/**/*.generated.ts",
-        "!$TURBO_ROOT$/tools/oxlint/anti-slop/**"
-      ]
-    },
-    "@rat-stack/site#check": {
-      "dependsOn": [
-        "//#lockfile:check",
-        "typecheck",
-        "//#lint",
-        "//#typecheck-scripts"
-      ],
-      "outputs": [],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/.brain/**",
-        "$TURBO_ROOT$/skills/**",
-        "$TURBO_ROOT$/assets/**",
-        "$TURBO_ROOT$/AGENTS.md",
-        "$TURBO_ROOT$/VISION.md",
-        "$TURBO_ROOT$/README.md",
-        "$TURBO_ROOT$/vendor/README.md",
-        "$TURBO_ROOT$/package.json",
-        "$TURBO_ROOT$/apps/**",
-        "$TURBO_ROOT$/packages/**",
-        "$TURBO_ROOT$/scripts/**",
-        "$TURBO_ROOT$/tools/**",
-        "$TURBO_ROOT$/*.config.ts",
-        "!$TURBO_ROOT$/apps/**/node_modules/**",
-        "!$TURBO_ROOT$/packages/**/node_modules/**",
-        "!$TURBO_ROOT$/apps/**/dist/**",
-        "!$TURBO_ROOT$/packages/**/dist/**",
-        "!$TURBO_ROOT$/apps/**/.turbo/**",
-        "!$TURBO_ROOT$/packages/**/.turbo/**",
-        "!$TURBO_ROOT$/apps/**/*.generated.ts",
-        "!$TURBO_ROOT$/packages/**/*.generated.ts",
-        "!$TURBO_ROOT$/tools/oxlint/anti-slop/**"
-      ]
+    "@rat-stack/web#test": {
+      "dependsOn": ["^build", "build"],
+      "outputs": []
     }
   }
 }

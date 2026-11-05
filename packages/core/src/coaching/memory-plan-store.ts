@@ -1,0 +1,71 @@
+import { Clock, DateTime, Effect, Layer, Ref, Schema } from "effect";
+import { SecureRandom } from "effect/crypto/SecureRandom";
+
+import type { PlanRecord } from "./plan-record.js";
+import { PlanStatusSchema } from "./plan-record.js";
+import { PlanStore } from "./ports.js";
+import { PlanIdSchema } from "./training.js";
+
+export const memoryPlanStoreLayer = Layer.effect(
+  PlanStore,
+  Effect.gen(function* makeMemoryPlanStore() {
+    const random = yield* SecureRandom;
+    const plans = yield* Ref.make<readonly PlanRecord[]>([]);
+
+    const update = (planId: PlanRecord["id"], status: PlanRecord["status"]) =>
+      Ref.update(plans, (all) =>
+        all.map((record) =>
+          record.id === planId && PlanStatusSchema.guards.Pending(record.status)
+            ? { ...record, status }
+            : record
+        )
+      );
+
+    return PlanStore.of({
+      complete: (planId, draft) =>
+        update(planId, PlanStatusSchema.cases.Ready.make({ draft })),
+      create: Effect.fn("MemoryPlanStore.create")(
+        function* create(athlete, goal) {
+          const id = yield* random
+            .uuidV4()
+            .pipe(
+              Effect.flatMap(Schema.decodeEffect(PlanIdSchema)),
+              Effect.orDie
+            );
+
+          const createdAt = DateTime.formatIso(
+            DateTime.makeUnsafe(yield* Clock.currentTimeMillis)
+          );
+
+          const record: PlanRecord = {
+            athlete,
+            createdAt,
+            goal,
+            id,
+            status: PlanStatusSchema.cases.Pending.make({}),
+          };
+
+          yield* Ref.update(plans, (all) => [record, ...all]);
+
+          return record;
+        }
+      ),
+      fail: (planId, reason) =>
+        update(planId, PlanStatusSchema.cases.Failed.make({ reason })),
+      list: (athlete, limit) =>
+        Ref.get(plans).pipe(
+          Effect.map((all) =>
+            all.filter((record) => record.athlete === athlete).slice(0, limit)
+          )
+        ),
+      read: (athlete, planId) =>
+        Ref.get(plans).pipe(
+          Effect.map((all) =>
+            all.find(
+              (record) => record.athlete === athlete && record.id === planId
+            )
+          )
+        ),
+    });
+  })
+);

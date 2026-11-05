@@ -1,6 +1,5 @@
-import { Context, Effect, Layer, Option, Predicate, Schema } from "effect";
+import { Context, Effect, Layer, Predicate, Schema } from "effect";
 
-import { privateNativeTracerLayer } from "../../../site/src/observability.js";
 import type { BackendFetch } from "./rpc.js";
 import { WebsiteBindingError } from "./website-binding-error.js";
 
@@ -11,57 +10,23 @@ const WebsiteEnvironment = Schema.Struct({
       Predicate.hasProperty(input, "fetch") &&
       Predicate.isFunction(input.fetch)
   ),
-  PREVIEW_COMMIT: Schema.optionalKey(
-    Schema.String.check(Schema.isPattern(/^[0-9a-f]{40}$/u))
-  ),
-  TRACES_ENABLED: Schema.optionalKey(Schema.Literals(["true", "false"])),
 });
 
-const importRuntime = Effect.tryPromise({
+const runtimeEnvironment = Effect.tryPromise({
   catch: (cause) =>
     new WebsiteBindingError({
       cause,
       message: "Website bindings require the Cloudflare Worker runtime",
     }),
   try: () => import("cloudflare:workers"),
-});
-
-const runtimeEnvironment = importRuntime.pipe(
+}).pipe(
   Effect.flatMap(({ env }) => Schema.decodeEffect(WebsiteEnvironment)(env)),
   Effect.mapError(
     (cause) =>
       new WebsiteBindingError({
         cause,
-        message:
-          "Website requires BACKEND and a valid optional PREVIEW_COMMIT binding",
+        message: "Website requires the BACKEND service binding",
       })
-  )
-);
-
-const WebsiteTraceEnvironment = Schema.Struct({
-  TRACES_ENABLED: WebsiteEnvironment.fields.TRACES_ENABLED,
-});
-
-export const websiteTelemetryFor = (
-  environment: typeof WebsiteTraceEnvironment.Type
-) =>
-  environment.TRACES_ENABLED === "true"
-    ? privateNativeTracerLayer
-    : Layer.empty;
-
-export const websiteTelemetry = Layer.unwrap(
-  importRuntime.pipe(
-    Effect.option,
-    Effect.flatMap(
-      Option.match({
-        onNone: () => Effect.succeed(Layer.empty),
-        onSome: ({ env }) =>
-          Schema.decodeUnknownEffect(WebsiteTraceEnvironment)(env).pipe(
-            Effect.orDie,
-            Effect.map(websiteTelemetryFor)
-          ),
-      })
-    )
   )
 );
 
@@ -71,10 +36,6 @@ export class WebsiteBindings extends Context.Service<
     readonly forward: (
       request: Request
     ) => Effect.Effect<Response, WebsiteBindingError>;
-    readonly previewCommit: Effect.Effect<
-      string | undefined,
-      WebsiteBindingError
-    >;
   }
 >()("@rat-stack/web/WebsiteBindings", {
   make: Effect.succeed({
@@ -93,13 +54,7 @@ export class WebsiteBindings extends Context.Service<
         try: () => bindings.BACKEND.fetch(request),
       });
     }),
-    previewCommit: runtimeEnvironment.pipe(
-      Effect.map((bindings) => bindings.PREVIEW_COMMIT)
-    ),
   }),
 }) {
   static readonly layer = Layer.effect(this, this.make);
-
-  static readonly testLayer = (service: WebsiteBindings["Service"]) =>
-    Layer.succeed(this, service);
 }

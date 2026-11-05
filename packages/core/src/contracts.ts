@@ -1,293 +1,16 @@
 import { defineContract } from "@rat-stack/capability/contract";
 import { Schema } from "effect";
 
-import { AssetReadError } from "./asset-read-error.js";
 import {
-  CafeNewsList,
-  CafeNewsQuery,
-  CafePeopleForList,
-  CafePeopleForQuery,
-  CafePeopleList,
-  CafePeopleMatches,
-  CafePeopleQuery,
-  CafePeopleSearchQuery,
-  CafeProfile,
-  CafeProjectList,
-  CafeProjectQuery,
-} from "./cafe.js";
-import { NoPath } from "./no-path.js";
+  PlanStoreUnavailable,
+  SuuntoNotConnected,
+  UnknownPlan,
+} from "./coaching/errors.js";
+import { PlanRecordSchema } from "./coaching/plan-record.js";
+import { PlanIdSchema, TrainingGoalSchema } from "./coaching/training.js";
 import { FileStatsError, FileStatsSchema } from "./stats.js";
-import { UnknownPage } from "./unknown-page.js";
-import { UnknownPerson } from "./unknown-person.js";
-import { UnknownPrompt } from "./unknown-prompt.js";
 
-export {
-  getFlagContract,
-  listFlagsContract,
-  flipFeatureFlagContract,
-  recordFlagEvidenceContract,
-  readFlagLedgerContract,
-} from "./flag-contracts.js";
-
-export { UnknownPrompt } from "./unknown-prompt.js";
-
-export { UnknownPerson } from "./unknown-person.js";
-
-export { AssetReadError } from "./asset-read-error.js";
-
-export {
-  CAFE_DIVERSITY_PENALTY,
-  CAFE_FRESHNESS_HOURS,
-  AvatarPath,
-  CafeAuthor,
-  CafeData,
-  CafeEngagement,
-  CafeEvidence,
-  CafeFact,
-  CafeHandle,
-  CafeHandleKind,
-  CafeLetter,
-  CafeNewsItem,
-  CafeNewsKind,
-  CafeNewsList,
-  CafeNewsQuery,
-  CafeNewsSort,
-  CafePackageFact,
-  CafePeopleForList,
-  CafePeopleForQuery,
-  CafePeopleList,
-  CafePeopleMatches,
-  CafePeopleQuery,
-  CafePeopleSearchQuery,
-  CafePerson,
-  CafePersonEntry,
-  CafePersonKind,
-  CafePersonRepo,
-  CafePersonSummary,
-  CafeProfile,
-  CafeProject,
-  CafeProjectList,
-  CafeProjectQuery,
-  CafeProjectSort,
-  CafeReply,
-  CafeSignal,
-  CafeStackEvidence,
-  CafeStory,
-  CafeThread,
-  CafeTopic,
-  CafeTopicFact,
-  CafeVideo,
-  GithubLogin,
-  HttpsUrl,
-  IsoDate,
-  OneLine,
-  PackageName,
-  PersonId,
-  RankedCafeNewsItem,
-  RepoName,
-  ReplyText,
-  XHandle,
-  XStatusUrl,
-  cafeDomain,
-  cafeLetterInitial,
-  cafeLetters,
-  cafeNewsScore,
-  cafeRankedAt,
-  cafeSignalWeights,
-  cafeSignals,
-  filterCafeProjects,
-  githubProfileUrl,
-  rankCafeNews,
-  selectCafeNews,
-  selectCafeProjects,
-  sortCafeNewsNewest,
-  sortCafeProjects,
-  verifiedLetters,
-  xProfileUrl,
-} from "./cafe.js";
-
-export type {
-  CafeDataValue,
-  CafeEngagementValue,
-  CafeLetterValue,
-  CafeNewsItemValue,
-  CafeNewsKindValue,
-  CafePersonValue,
-  CafeProfileValue,
-  CafeProjectValue,
-  CafeSignalValue,
-  IsoDateValue,
-  RankedCafeNewsItemValue,
-} from "./cafe.js";
-
-export {
-  CardSchema,
-  ConceptProgressSchema,
-  LearnContextSchema,
-  LearnDepthSchema,
-  LearnEventSchema,
-  LearnPreferencesSchema,
-  ProgressSchema,
-} from "./learn-model.js";
-
-export {
-  learnCardContract,
-  learnDeckContract,
-  learnNextContract,
-  learnPreferencesContract,
-  learnRecordContract,
-  learnSetPreferencesContract,
-} from "./learn-contracts.js";
-
-export {
-  learnFeedbackContract,
-  learnFeedbackPollContract,
-  learnFeedbackStartContract,
-} from "./learn-feedback.js";
-
-export { NoPath } from "./no-path.js";
-
-export { UnknownPage } from "./unknown-page.js";
-
-const ContentKind = Schema.Literals(["law", "skill", "lore", "prompt"]);
-
-export const SearchMatch = Schema.Struct({
-  description: Schema.String,
-  digest: Schema.String,
-  excerpt: Schema.String,
-  id: Schema.String,
-  kind: ContentKind,
-  routePath: Schema.String,
-  score: Schema.Finite,
-  title: Schema.String,
-});
-
-export const SearchOutput = Schema.Struct({
-  matches: Schema.Array(SearchMatch),
-  total: Schema.Finite,
-});
-
-export const ReadOutput = Schema.Struct({
-  description: Schema.String,
-  digest: Schema.String,
-  id: Schema.String,
-  kind: ContentKind,
-  routePath: Schema.String,
-  sourcePath: Schema.String,
-  text: Schema.String,
-  title: Schema.String,
-});
-
-export class ResourceNotFound extends Schema.TaggedError<
-  ResourceNotFound,
-  { readonly brand: unique symbol }
->()("ResourceNotFound", {
-  id: Schema.String,
-  message: Schema.String,
-}) {}
-
-export const LoreGroup = Schema.Literals([
-  "idea",
-  "concept",
-  "source",
-  "person",
-  "system",
-]);
-
-export const LorePageReference = Schema.Struct({
-  group: Schema.String,
-  id: Schema.String,
-  title: Schema.String,
-  url: Schema.String,
-});
-
-export const LoreNode = Schema.Struct({
-  description: Schema.String,
-  group: LoreGroup,
-  id: Schema.String,
-  slug: Schema.String,
-  terms: Schema.Array(Schema.String),
-  title: Schema.String,
-  url: Schema.String,
-});
-
-export const LoreEdgeKind = Schema.Literals(["link", "citation", "mention"]);
-
-export const LoreEdge = Schema.Struct({
-  excerpt: Schema.optional(Schema.String),
-  from: LorePageReference,
-  kind: LoreEdgeKind,
-  to: LorePageReference,
-});
-
-export const BacklinksOutput = Schema.Struct({
-  backlinks: Schema.Array(
-    Schema.Struct({
-      kind: LoreEdgeKind,
-      page: LorePageReference,
-    })
-  ),
-});
-
-export const NeighborsOutput = Schema.Struct({
-  neighbors: Schema.Array(
-    Schema.Struct({
-      distance: Schema.Finite,
-      node: LoreNode,
-    })
-  ),
-});
-
-export const MentionsOutput = Schema.Struct({
-  mentions: Schema.Array(
-    Schema.Struct({
-      excerpt: Schema.String,
-      page: LorePageReference,
-    })
-  ),
-});
-
-export const LorePathOutput = Schema.Struct({
-  edges: Schema.Array(LoreEdge),
-  nodes: Schema.Array(LoreNode),
-});
-
-export const backlinksContract = defineContract("backlinks", {
-  annotations: { idempotent: true, readOnly: true },
-  description: "List pages that link to or mention one lore page",
-  failure: Schema.Union([UnknownPage, AssetReadError]),
-  input: Schema.Struct({ slug: Schema.String }),
-  output: BacklinksOutput,
-});
-
-export const neighborsContract = defineContract("neighbors", {
-  annotations: { idempotent: true, readOnly: true },
-  description:
-    "List lore pages within one or two incoming or outgoing graph hops",
-  failure: Schema.Union([UnknownPage, AssetReadError]),
-  input: Schema.Struct({
-    depth: Schema.Literals([1, 2]),
-    slug: Schema.String,
-  }),
-  output: NeighborsOutput,
-});
-
-export const mentionsContract = defineContract("mentions", {
-  annotations: { idempotent: true, readOnly: true },
-  description:
-    "Find unlinked mentions of one lore page and show their excerpts",
-  failure: Schema.Union([UnknownPage, AssetReadError]),
-  input: Schema.Struct({ slug: Schema.String }),
-  output: MentionsOutput,
-});
-
-export const pathContract = defineContract("path", {
-  annotations: { idempotent: true, readOnly: true },
-  description: "Find the shortest undirected chain between two lore pages",
-  failure: Schema.Union([UnknownPage, NoPath, AssetReadError]),
-  input: Schema.Struct({ from: Schema.String, to: Schema.String }),
-  output: LorePathOutput,
-});
+export { FileStatsError, FileStatsSchema } from "./stats.js";
 
 export const inspectFileContract = defineContract("inspectFile", {
   annotations: { idempotent: true, readOnly: true },
@@ -299,118 +22,89 @@ export const inspectFileContract = defineContract("inspectFile", {
   output: FileStatsSchema,
 });
 
-export const PromptSlug = Schema.String.check(
-  Schema.isPattern(/^[a-z0-9]+(?:-[a-z0-9]+)*$/u)
-);
+export {
+  CoachUnavailable,
+  PlanRejected,
+  PlanStoreUnavailable,
+  SuuntoNotConnected,
+  TrainingHistoryUnavailable,
+  UnknownPlan,
+} from "./coaching/errors.js";
 
-export const PromptSummary = Schema.Struct({
-  credit: Schema.String,
-  description: Schema.String.check(Schema.isPattern(/\S/u)),
-  slug: PromptSlug,
-  title: Schema.String.check(Schema.isPattern(/\S/u)),
+export {
+  PlanFailureReasonSchema,
+  PlanRecordSchema,
+  PlanStatusSchema,
+} from "./coaching/plan-record.js";
+
+export { PlanViolationSchema } from "./coaching/plan-rules.js";
+
+export {
+  AthleteIdSchema,
+  GoalEventSchema,
+  IsoDateSchema,
+  PlanDraftSchema,
+  PlanIdSchema,
+  PlanWeekSchema,
+  PlannedSessionSchema,
+  SessionKindSchema,
+  SportSchema,
+  TrainingGoalSchema,
+  TrainingHistorySchema,
+  WorkoutSchema,
+  type AthleteId,
+  type PlanDraft,
+  type PlanId,
+  type PlanWeek,
+  type PlannedSession,
+  type Sport,
+  type TrainingGoal,
+  type TrainingHistoryData,
+  type Workout,
+} from "./coaching/training.js";
+
+export const PLAN_LIST_LIMIT = 20;
+
+export const requestPlanContract = defineContract("requestPlan", {
+  annotations: { openWorld: true },
+  description:
+    "Start drafting a training plan from the athlete's recent Suunto history and a goal",
+  failure: Schema.Union([SuuntoNotConnected, PlanStoreUnavailable]),
+  input: TrainingGoalSchema,
+  output: PlanRecordSchema,
 });
 
-export const Prompt = Schema.Struct({
-  ...PromptSummary.fields,
-  body: Schema.String.check(Schema.isPattern(/\S/u)),
-});
-
-export const listPromptsContract = defineContract("listPrompts", {
+export const readPlanContract = defineContract("readPlan", {
   annotations: { idempotent: true, readOnly: true },
-  description: "List copyable rat-stack agent prompts",
-  failure: AssetReadError,
+  description: "Read one training plan and its drafting status",
+  failure: Schema.Union([UnknownPlan, PlanStoreUnavailable]),
+  input: Schema.Struct({ planId: PlanIdSchema }),
+  output: PlanRecordSchema,
+});
+
+export const listPlansContract = defineContract("listPlans", {
+  annotations: { idempotent: true, readOnly: true },
+  description: `List the athlete's ${PLAN_LIST_LIMIT} most recent training plans`,
+  failure: PlanStoreUnavailable,
   input: Schema.Struct({}),
-  output: Schema.Struct({ prompts: Schema.Array(PromptSummary) }),
+  output: Schema.Array(PlanRecordSchema),
 });
 
-export const getPromptContract = defineContract("getPrompt", {
+export const suuntoStatusContract = defineContract("suuntoStatus", {
   annotations: { idempotent: true, readOnly: true },
-  description: "Read one complete rat-stack agent prompt by slug",
-  failure: Schema.Union([UnknownPrompt, AssetReadError]),
-  input: Schema.Struct({ slug: PromptSlug }),
-  output: Prompt,
+  description: "Report whether a Suunto account is connected",
+  failure: Schema.Never,
+  input: Schema.Struct({}),
+  output: Schema.Struct({ connected: Schema.Boolean }),
 });
 
-export const listCafeNewsContract = defineContract("listCafeNews", {
-  annotations: { idempotent: true, readOnly: true },
-  description:
-    "List reviewed CAFE stack news: Cloudflare, Alchemy, Foldkit and Effect releases, posts, videos, launches and X threads. Sort by rank (engagement signals with a freshness decay) or newest, and filter by kind.",
-  failure: AssetReadError,
-  input: CafeNewsQuery,
-  output: CafeNewsList,
-});
+export const coachingContracts = [
+  requestPlanContract,
+  readPlanContract,
+  listPlansContract,
+  suuntoStatusContract,
+] as const;
 
-export const listCafeProjectsContract = defineContract("listCafeProjects", {
-  annotations: { idempotent: true, readOnly: true },
-  description:
-    "List reviewed projects built on the CAFE stack, with per-letter stack evidence. Filter to projects that use every given letter and sort by last update or stars.",
-  failure: AssetReadError,
-  input: CafeProjectQuery,
-  output: CafeProjectList,
-});
+export type { PlanFailureReason, PlanRecord } from "./coaching/plan-record.js";
 
-export const listPeopleContract = defineContract("listPeople", {
-  annotations: { idempotent: true, readOnly: true },
-  description:
-    "List CAFE all stars: people and channels with public CAFE work, with stable ids for readPerson.",
-  failure: AssetReadError,
-  input: CafePeopleQuery,
-  output: CafePeopleList,
-});
-
-export const listChannelsContract = defineContract("listChannels", {
-  annotations: { idempotent: true, readOnly: true },
-  description:
-    "List CAFE all-star channels: YouTube channels, GitHub orgs and blogs.",
-  failure: AssetReadError,
-  input: Schema.Struct({ limit: CafePeopleQuery.fields.limit }),
-  output: CafePeopleList,
-});
-
-export const readPersonContract = defineContract("readPerson", {
-  annotations: { idempotent: true, readOnly: true },
-  description:
-    "Read one CAFE all-star profile by id. Every fact has a source URL and a verified date; newsRows are newest first.",
-  failure: Schema.Union([UnknownPerson, AssetReadError]),
-  input: Schema.Struct({ id: Schema.String }),
-  output: CafeProfile,
-});
-
-export const searchPeopleContract = defineContract("searchPeople", {
-  annotations: { idempotent: true, readOnly: true },
-  description:
-    "Search CAFE all stars by name, handle, topic, package, repo, bio or video words.",
-  failure: AssetReadError,
-  input: CafePeopleSearchQuery,
-  output: CafePeopleMatches,
-});
-
-export const peopleForContract = defineContract("peopleFor", {
-  annotations: { idempotent: true, readOnly: true },
-  description:
-    'Find CAFE all stars whose topics or packages cover every term, such as ["foldkit", "d1"], with sourced evidence.',
-  failure: AssetReadError,
-  input: CafePeopleForQuery,
-  output: CafePeopleForList,
-});
-
-export const searchContract = defineContract("search", {
-  annotations: { idempotent: true, readOnly: true },
-  description:
-    "Search rat-stack repository law and skills. Returns stable resource ids for read.",
-  failure: AssetReadError,
-  input: Schema.Struct({
-    limit: Schema.optional(Schema.Finite),
-    query: Schema.String,
-  }),
-  output: SearchOutput,
-});
-
-export const readContract = defineContract("read", {
-  annotations: { idempotent: true, readOnly: true },
-  description:
-    "Read one exact rat-stack law or skill document by the resource id returned from search.",
-  failure: Schema.Union([ResourceNotFound, AssetReadError]),
-  input: Schema.Struct({ id: Schema.String }),
-  output: ReadOutput,
-});
+export type { PlanViolation } from "./coaching/plan-rules.js";

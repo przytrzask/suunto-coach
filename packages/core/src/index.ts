@@ -1,49 +1,12 @@
-export { joinInterest, JoinInterest } from "./join-interest.js";
-
 export { AppConfig } from "./app-config.js";
 
 export { ConfigService } from "./config-service.js";
 
 export { FileInspector } from "./file-inspector.js";
 
-export {
-  ReadOutput,
-  ResourceNotFound,
-  SearchMatch,
-  SearchOutput,
-  inspectFileContract,
-  readContract,
-  searchContract,
-} from "./contracts.js";
+export { inspectFileContract } from "./contracts.js";
 
 export { capabilities, inspectFile } from "./inspect-file.js";
-
-export { PromptLibrary, getPrompt, listPrompts } from "./prompts.js";
-
-export { CafeDataError } from "./cafe-data-error.js";
-
-export { CafeDataInvalid } from "./cafe-data-invalid.js";
-
-export {
-  cafeNewsFile,
-  cafePeopleFile,
-  cafeProjectsFile,
-  decodeCafeData,
-  decodeCafeEntries,
-  describeCafeDataError,
-} from "./cafe-data.js";
-
-export {
-  CafeDirectory,
-  listCafeNews,
-  listCafeProjects,
-  listChannels,
-  listPeople,
-  peopleCapabilities,
-  peopleFor,
-  readPerson,
-  searchPeople,
-} from "./cafe-directory.js";
 
 export {
   inspectMachine,
@@ -59,3 +22,45 @@ export {
   summarizeText,
   type FileStats,
 } from "./stats.js";
+
+export { coachingCapabilities } from "./coaching/coaching.js";
+
+export {
+  Coach,
+  CurrentAthlete,
+  PlanRuns,
+  PlanStore,
+  TrainingHistory,
+} from "./coaching/ports.js";
+
+export {
+  planMachine,
+  planOutcome,
+  runPlanMachine,
+  type PlanOutcome,
+} from "./coaching/plan-machine.js";
+
+export {
+  baselineWeeklyMinutes,
+  checkPlan,
+  PlanPolicySchema,
+  type PlanPolicy,
+  type PlanViolation,
+} from "./coaching/plan-rules.js";
+
+export type { PlanFailureReason, PlanRecord } from "./coaching/plan-record.js";
+
+export { CoachingConfig } from "./coaching/coaching-config.js";
+
+export { localPlanRunsLayer } from "./coaching/local-plan-runs.js";
+
+export { memoryPlanStoreLayer } from "./coaching/memory-plan-store.js";
+
+export {
+  CoachUnavailable,
+  PlanRejected,
+  PlanStoreUnavailable,
+  SuuntoNotConnected,
+  TrainingHistoryUnavailable,
+  UnknownPlan,
+} from "./coaching/errors.js";

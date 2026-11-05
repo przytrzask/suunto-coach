@@ -74,28 +74,6 @@ const expectRuleSoft = (result: LintResult, message: string) => {
 };
 
 describe("architecture boundary rules", () => {
-  it("keeps code-snippets and Shiki out of runtime import graphs", () => {
-    for (const source of [
-      'import { prepareCode } from "@rat-stack/code-snippets";',
-      'const engine = import("shiki");',
-      'export * from "@rat-stack/code-snippets/shiki";',
-    ]) {
-      expectRuleSoft(
-        lintFixture("apps/site/src", source),
-        "Code snippets and Shiki are build-only"
-      );
-      expect(lintFixture("apps/site/scripts", source).status).toBe(0);
-    }
-
-    expectRule(
-      lintFixture(
-        "packages/code-snippets/src",
-        'import { createHighlighter } from "shiki";'
-      ),
-      "Code-snippets core cannot import Shiki"
-    );
-  });
-
   it("keeps clients and vendor adapters out of core through every import form", () => {
     const sources = [
       'import { HttpClient } from "effect/unstable/http";',
@@ -165,50 +143,6 @@ describe("architecture boundary rules", () => {
     expect(configSource).toContain(
       '"rat-stack-boundaries/no-feature-transport": "error"'
     );
-  });
-
-  it("keeps shared Basin infrastructure independent of the events cartridge", () => {
-    for (const source of [
-      'import { basinStream } from "@rat-stack/events/basin";',
-      'export { icebergSink } from "@rat-stack/events/basin";',
-      'type Maintenance = import("@rat-stack/events/basin").CatalogMaintenance;',
-      'const basin = require("@rat-stack/events/basin");',
-      'import { basinStream } from "../../../events/src/basin.js";',
-    ]) {
-      expectRuleSoft(
-        lintFixture("packages/intake-live/src", source),
-        "This imports shared Basin infrastructure from the events cartridge."
-      );
-      expect(lintFixture("packages/events/src", source).status).toBe(0);
-    }
-
-    expect(
-      lintFixture(
-        "packages/intake-live/src",
-        'import { basinStream } from "@rat-stack/basin";'
-      ).status
-    ).toBe(0);
-  });
-
-  it("lets only the site seam import the events cartridge", () => {
-    for (const source of [
-      'import { events } from "@rat-stack/events/site";',
-      'import { withEventCapture } from "@rat-stack/events";',
-      'export { memoryEvents } from "@rat-stack/events/site";',
-    ]) {
-      for (const area of [
-        "apps/site/src",
-        "apps/site/test",
-        "packages/intake-live/src",
-      ]) {
-        expectRuleSoft(
-          lintFixture(area, source),
-          "This module reaches the events cartridge directly."
-        );
-      }
-
-      expect(lintFixture("packages/events/test", source).status).toBe(0);
-    }
   });
 
   it("blocks package imports from application code", () => {

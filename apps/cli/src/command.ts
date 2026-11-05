@@ -1,12 +1,10 @@
 import { toCommand } from "@rat-stack/capability";
 import { formatFileStats, inspectFile } from "@rat-stack/core";
-import { flipFeatureFlag } from "@rat-stack/core/flag-write-capabilities";
 import { Console, Effect, Layer } from "effect";
 import { Command, Flag } from "effect/cli";
 
-import { intakeCommand } from "./intake.js";
 import {
-  commandCapabilities,
+  capabilities,
   SERVE_HOST,
   DEVTOOLS_MCP_PATH,
   codeMode,
@@ -19,19 +17,14 @@ import { VERSION } from "./version.js";
 
 export { VERSION } from "./version.js";
 
-const capabilityCommands = commandCapabilities.map((capability) => {
+const capabilityCommands = capabilities.map((capability) => {
   const command =
     capability === inspectFile
       ? toCommand(capability, {
           positional: ["path"],
           render: formatFileStats,
         }).pipe(Command.withAlias("stats"))
-      : toCommand(
-          capability,
-          capability === flipFeatureFlag
-            ? { promptForApproval: true }
-            : undefined
-        );
+      : toCommand(capability);
 
   return command;
 });
@@ -122,7 +115,6 @@ export const rootCommand = Command.make("rat-stack").pipe(
   Command.withSubcommands([
     ...capabilityCommands,
     catalogCommand,
-    intakeCommand,
     openapiCommand,
     serveCommand,
     mcpCommand,

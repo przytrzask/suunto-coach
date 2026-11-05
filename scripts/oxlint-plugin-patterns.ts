@@ -10,7 +10,7 @@ import type {
   Variable,
 } from "@oxlint/plugins";
 
-import { auditedStringRegexes } from "../apps/site/scripts/source-regex-policy.ts";
+import { auditedStringRegexes } from "./source-regex-policy.ts";
 
 type RuleContext = Context;
 
@@ -1577,7 +1577,7 @@ const auditedContentRegex = defineRule({
       sourceRegex:
         "A regular expression over raw svx source is forbidden. A regex over source breaks on the nesting, fences, and quoting the parser handles. Fix: parse the source with `apps/site/scripts/svx-ast.ts` and match parsed values instead.",
       unaudited:
-        "Unaudited regular expression {{expression}}. Every content regex carries a recorded reason, so source matching stays reviewable. Fix: match a parsed value, or add the expression and its reason to `apps/site/scripts/source-regex-policy.ts`.",
+        "Unaudited regular expression {{expression}}. Every content regex carries a recorded reason, so source matching stays reviewable. Fix: match a parsed value, or add the expression and its reason to `scripts/source-regex-policy.ts`.",
     },
     type: "problem",
   },

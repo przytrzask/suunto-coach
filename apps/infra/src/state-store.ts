@@ -1,7 +1,6 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
 
-export const ratstackStateStoreName =
-  "alchemy-state-store-ratstack-state-store";
+export const coachStateStoreName = "alchemy-state-store-suunto-coach";
 
-export const ratstackState = (state = Cloudflare.state) =>
-  state({ workerName: ratstackStateStoreName });
+export const coachState = (state = Cloudflare.state) =>
+  state({ workerName: coachStateStoreName });

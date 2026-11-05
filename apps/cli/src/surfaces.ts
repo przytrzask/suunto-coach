@@ -9,11 +9,8 @@ import {
   toHttpApi,
   toToolkit,
 } from "@rat-stack/capability";
-import { capabilities as coreCapabilities } from "@rat-stack/core";
-import { flagWriteCapabilities } from "@rat-stack/core/flag-write-capabilities";
+import { capabilities } from "@rat-stack/core";
 import { devtools, devtoolsLayer } from "@rat-stack/devtools";
-import { learnCapabilities } from "@rat-stack/learn";
-import { localLearnCapabilities } from "@rat-stack/learn/local";
 import { Effect, Layer, Logger } from "effect";
 import { McpServer } from "effect/ai";
 import { HttpRouter } from "effect/http";
@@ -22,26 +19,13 @@ import { HttpApiBuilder, HttpApiScalar } from "effect/http-api";
 import { mcpProtocols } from "./mcp-protocols.js";
 import { VERSION } from "./version.js";
 
-export const capabilities = [
-  ...coreCapabilities,
-  ...learnCapabilities,
-] as const;
-
-export const cliCapabilities = [
-  ...coreCapabilities,
-  ...localLearnCapabilities,
-] as const;
-
-export const commandCapabilities = [
-  ...cliCapabilities,
-  ...flagWriteCapabilities,
-] as const;
+export { capabilities } from "@rat-stack/core";
 
 export const http = toHttpApi("RatStack", capabilities);
 
-export const tools = toToolkit(cliCapabilities);
+export const tools = toToolkit(capabilities);
 
-export const codeMode = toCodeMode(cliCapabilities);
+export const codeMode = toCodeMode(capabilities);
 
 export const routes = Layer.merge(
   HttpApiBuilder.layer(http.api, { openapiPath: "/openapi.json" }).pipe(
@@ -127,10 +111,10 @@ export const mcpServer = {
     )
   ),
   devtools: withStdio(
-    withDevtools(cliCapabilities, ({ capabilities: all }) => toolkitServer(all))
+    withDevtools(capabilities, ({ capabilities: all }) => toolkitServer(all))
   ).pipe(Layer.provide(devtoolsLayer())),
   devtoolsCodeMode: withStdio(
-    withDevtools(cliCapabilities, ({ capabilities: all }) => {
+    withDevtools(capabilities, ({ capabilities: all }) => {
       const projected = toCodeMode(all);
 
       return McpServer.toolkit(projected.toolkit).pipe(

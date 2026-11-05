@@ -1,6 +1,6 @@
 {
   "extends": "../../tsconfig.base.json",
-  "include": ["src/**/*.ts", "test/**/*.ts", "*.config.ts", "stylex.ts"],
+  "include": ["src/**/*.ts", "test/**/*.ts", "*.config.ts"],
   "compilerOptions": {
     "plugins": [
       {
@@ -17,6 +17,7 @@
           "effect/ai/McpProtocol",
           "effect/ai/McpServer",
           "effect/crypto/Digest",
+          "effect/crypto/SecureRandom",
           "effect/http/FetchHttpClient",
           "effect/http/HttpRouter",
           "effect/http/HttpServerRequest",

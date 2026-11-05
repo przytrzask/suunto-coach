@@ -1,30 +1,22 @@
 import { Runtime } from "foldkit";
 
-import { installOverlay } from "#devtools-overlay";
+import { view } from "../features/coach/view.js";
+import { CoachClient } from "./coach/coach-client.js";
+import { Message } from "./coach/message.js";
+import { CoachFlags, Model } from "./coach/model.js";
+import { browserInit, update } from "./coach/update.js";
 
-import { view } from "../features/reader.js";
-import { DocumentQueries } from "./docs/queries.js";
-import { browserInit } from "./reader/init.js";
-import { Message } from "./reader/message.js";
-import { Model, ReaderFlags } from "./reader/model.js";
-import { subscriptions } from "./reader/subscriptions.js";
-import { update } from "./reader/update.js";
-
-import "../../../site/src/rat.css";
-import "./reader.css";
+import "./coach.css";
 
 const application = Runtime.makeApplication({
-  Flags: ReaderFlags,
+  Flags: CoachFlags,
   Model,
   container: document.querySelector("#root"),
   devTools: import.meta.env.DEV ? { Message } : false,
   init: browserInit,
-  resources: DocumentQueries.layer,
-  subscriptions,
+  resources: CoachClient.layer,
   update,
   view,
 });
-
-installOverlay();
 
 Runtime.hydrate(application);

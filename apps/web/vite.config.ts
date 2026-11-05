@@ -4,53 +4,23 @@ import { foldkit } from "@foldkit/vite-plugin";
 import { Predicate, Schema } from "effect";
 import { defineConfig } from "vite";
 
-import { readerFinalizationPlugin } from "./reader-finalization.js";
-import { readerPagesPlugin } from "./reader-pages.js";
-import { readerPrerenderOrigin } from "./src/server/prerender-origin.js";
 import type { BackendFetch } from "./src/server/rpc.js";
-import { stylexPlugin } from "./stylex.js";
 
 export default defineConfig({
   build: {
     rolldownOptions: { external: [/^cloudflare:/u] },
   },
   optimizeDeps: {
-    exclude: ["@foldkit/devtools", "@foldkit/ui", "foldkit/devtools-host"],
+    exclude: ["@foldkit/devtools", "foldkit/devtools-host"],
   },
   plugins: [
-    stylexPlugin(),
-    readerPagesPlugin(),
     foldkit({
       ssr: {
-        build: { prerender: { origin: readerPrerenderOrigin } },
+        build: true,
         clientEntry: "/src/client/entry.ts",
         serverEntry: "/src/entry.server.ts",
       },
     }),
-    readerFinalizationPlugin(),
-    {
-      apply: "build",
-      config: (config, environment) => {
-        const clientOutDir = config.build?.outDir ?? "dist/client";
-
-        return environment.isSsrBuild === true
-          ? {}
-          : {
-              environments: {
-                client: { build: { outDir: clientOutDir } },
-                ssr: {
-                  build: {
-                    outDir:
-                      clientOutDir === "dist/client"
-                        ? "dist/server"
-                        : `${clientOutDir}/server`,
-                  },
-                },
-              },
-            };
-      },
-      name: "reader-output-layout",
-    },
     {
       configureServer: (server) => {
         server.middlewares.use((incoming, outgoing, next) => {
@@ -59,8 +29,7 @@ export default defineConfig({
           if (
             pathname !== "/rpc" &&
             !pathname.startsWith("/rpc/") &&
-            pathname !== "/__rat" &&
-            !pathname.startsWith("/__rat/")
+            !pathname.startsWith("/suunto/")
           ) {
             next();
 
@@ -132,19 +101,7 @@ export default defineConfig({
           void respond();
         });
       },
-      name: "rat-content-backend",
-    },
-    {
-      configResolved: (config) => {
-        if (config.optimizeDeps.include !== undefined) {
-          config.optimizeDeps.include = config.optimizeDeps.include.filter(
-            (specifier) =>
-              specifier !== "@foldkit/devtools/vite" &&
-              specifier !== "foldkit/devtools-host"
-          );
-        }
-      },
-      name: "foldkit-devtools-single-instance",
+      name: "coach-dev-backend",
     },
   ],
 });
