@@ -32,6 +32,7 @@
     "@effect/vitest": "4.1.2",
     "@foldkit/devtools": "0.170.0",
     "@foldkit/vite-plugin": "0.29.0",
+    "@rat-stack/coach-anthropic": "workspace:*",
     "@types/node": "24.19.2",
     "jsdom": "30.1.3",
     "typescript": "7.0.2",

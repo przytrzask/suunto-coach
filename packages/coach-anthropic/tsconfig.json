@@ -1,0 +1,23 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "include": ["src/**/*.ts", "test/**/*.ts"],
+  "compilerOptions": {
+    "plugins": [
+      {
+        "name": "@effect/language-service",
+        "allowedUnstableApis": [
+          "@effect/ai-anthropic/AnthropicClient",
+          "@effect/ai-anthropic/AnthropicLanguageModel",
+          "@effect/vitest",
+          "effect/ai/AiError",
+          "effect/ai/LanguageModel",
+          "effect/http/HttpClient",
+          "effect/http/HttpClientError",
+          "effect/http/HttpClientRequest",
+          "effect/http/HttpClientResponse"
+        ]
+      }
+    ],
+    "types": ["node"]
+  }
+}

@@ -1,5 +1,9 @@
 import { toRpc } from "@rat-stack/capability/rpc";
 import {
+  AnthropicCoachConfig,
+  anthropicCoachLayer,
+} from "@rat-stack/coach-anthropic";
+import {
   CoachingConfig,
   CurrentAthlete,
   coachingCapabilities,
@@ -7,9 +11,9 @@ import {
   memoryPlanStoreLayer,
 } from "@rat-stack/core";
 import { AthleteIdSchema } from "@rat-stack/core/contracts";
-import { Effect, Layer, Ref, Schema } from "effect";
+import { Config, Effect, Layer, Option, Ref, Schema } from "effect";
 import * as SecureRandom from "effect/crypto/SecureRandom";
-import { HttpRouter, HttpServerResponse } from "effect/http";
+import { FetchHttpClient, HttpRouter, HttpServerResponse } from "effect/http";
 import { RpcSerialization, RpcServer } from "effect/rpc";
 
 import type { BackendFetch } from "../server/rpc.js";
@@ -22,10 +26,24 @@ const devAthlete = Layer.succeed(
   Schema.decodeSync(AthleteIdSchema)("dev-athlete")
 );
 
+const coachLayer = Layer.unwrap(
+  Config.option(Config.Redacted("ANTHROPIC_API_KEY")).pipe(
+    Effect.map((key) =>
+      Option.isSome(key)
+        ? anthropicCoachLayer.pipe(
+            Layer.provide(AnthropicCoachConfig.layer),
+            Layer.provide(FetchHttpClient.layer)
+          )
+        : devCoachLayer
+    ),
+    Effect.orDie
+  )
+);
+
 const adapters = Layer.mergeAll(
   memoryPlanStoreLayer,
   devTrainingHistoryLayer,
-  devCoachLayer
+  coachLayer
 ).pipe(Layer.provideMerge(DevSuunto.layer));
 
 const services = localPlanRunsLayer.pipe(

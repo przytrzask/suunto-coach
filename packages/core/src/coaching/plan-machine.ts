@@ -84,6 +84,7 @@ const draftPlan = createEffectLogic({
         baselineMinutes: input.baselineMinutes,
         goal: input.goal,
         history: input.history,
+        rampRatio: input.rampRatio,
         rejected: input.rejected,
       })
     ),
@@ -92,6 +93,7 @@ const draftPlan = createEffectLogic({
       baselineMinutes: Schema.Int,
       goal: TrainingGoalSchema,
       history: TrainingHistorySchema,
+      rampRatio: Schema.Finite,
       rejected: Schema.Array(PlanViolationSchema),
     }),
   },
@@ -172,6 +174,7 @@ export const planMachine = setupEffect({
             ),
             goal: context.record.goal,
             history,
+            rampRatio: context.policy.rampRatio,
             rejected: context.rejected,
           };
         },

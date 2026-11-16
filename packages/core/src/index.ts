@@ -1,6 +1,10 @@
 export { AppConfig } from "./app-config.js";
 
-export { ConfigService } from "./config-service.js";
+export {
+  ConfigService,
+  type ConfigValues,
+  type ServiceClass,
+} from "./config-service.js";
 
 export { FileInspector } from "./file-inspector.js";
 

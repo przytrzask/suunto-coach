@@ -16,6 +16,7 @@ export class Coach extends Context.Service<
       readonly goal: TrainingGoal;
       readonly history: TrainingHistoryData;
       readonly baselineMinutes: number;
+      readonly rampRatio: number;
       readonly rejected: readonly PlanViolation[];
     }) => Effect.Effect<PlanDraft, CoachUnavailable>;
   }
