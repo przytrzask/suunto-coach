@@ -9,3 +9,5 @@ export { PlanRejected } from "./plan-rejected.js";
 export { PlanStoreUnavailable } from "./plan-store-unavailable.js";
 
 export { UnknownPlan } from "./unknown-plan.js";
+
+export { SuuntoConnectionFailed } from "./suunto-connection-failed.js";

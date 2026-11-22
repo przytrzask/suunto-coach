@@ -34,8 +34,17 @@ export {
   CurrentAthlete,
   PlanRuns,
   PlanStore,
+  SuuntoLink,
   TrainingHistory,
+  type SuuntoGrant,
 } from "./coaching/ports.js";
+
+export {
+  completeSuuntoConnection,
+  connectSuunto,
+  disconnectSuunto,
+  suuntoConnectionCapabilities,
+} from "./coaching/suunto-connection.js";
 
 export {
   planMachine,
@@ -64,6 +73,7 @@ export {
   CoachUnavailable,
   PlanRejected,
   PlanStoreUnavailable,
+  SuuntoConnectionFailed,
   SuuntoNotConnected,
   TrainingHistoryUnavailable,
   UnknownPlan,

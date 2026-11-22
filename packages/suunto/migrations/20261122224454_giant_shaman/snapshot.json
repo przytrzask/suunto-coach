@@ -1,0 +1,173 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "id": "f0a46465-1299-487b-84e1-1b463ebf59f5",
+  "prevIds": ["00000000-0000-0000-0000-000000000000"],
+  "ddl": [
+    {
+      "name": "suunto_clients",
+      "entityType": "tables"
+    },
+    {
+      "name": "suunto_connections",
+      "entityType": "tables"
+    },
+    {
+      "name": "suunto_sign_ins",
+      "entityType": "tables"
+    },
+    {
+      "name": "suunto_tool_catalogs",
+      "entityType": "tables"
+    },
+    {
+      "table": "suunto_clients",
+      "name": "client_id",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "suunto_clients",
+      "name": "redirect_uri",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "suunto_connections",
+      "name": "athlete_id",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "suunto_connections",
+      "name": "sealed_tokens",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "suunto_sign_ins",
+      "name": "athlete_id",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "suunto_sign_ins",
+      "name": "client_id",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "suunto_sign_ins",
+      "name": "expires_at",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "suunto_sign_ins",
+      "name": "redirect_uri",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "suunto_sign_ins",
+      "name": "state",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "suunto_sign_ins",
+      "name": "verifier",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "suunto_tool_catalogs",
+      "name": "catalog",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "suunto_tool_catalogs",
+      "name": "id",
+      "type": "integer",
+      "notNull": false,
+      "autoincrement": true,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "suunto_clients",
+      "name": "suunto_clients_pk",
+      "columns": ["redirect_uri"],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "table": "suunto_connections",
+      "name": "suunto_connections_pk",
+      "columns": ["athlete_id"],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "table": "suunto_sign_ins",
+      "name": "suunto_sign_ins_pk",
+      "columns": ["state"],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "table": "suunto_tool_catalogs",
+      "name": "suunto_tool_catalogs_pk",
+      "columns": ["id"],
+      "nameExplicit": false,
+      "entityType": "pks"
+    }
+  ],
+  "renames": []
+}

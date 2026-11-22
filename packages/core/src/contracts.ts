@@ -3,6 +3,7 @@ import { Schema } from "effect";
 
 import {
   PlanStoreUnavailable,
+  SuuntoConnectionFailed,
   SuuntoNotConnected,
   UnknownPlan,
 } from "./coaching/errors.js";
@@ -26,10 +27,16 @@ export {
   CoachUnavailable,
   PlanRejected,
   PlanStoreUnavailable,
+  SuuntoConnectionFailed,
   SuuntoNotConnected,
   TrainingHistoryUnavailable,
   UnknownPlan,
 } from "./coaching/errors.js";
+
+export {
+  SuuntoConnectionFailureSchema,
+  type SuuntoConnectionFailure,
+} from "./coaching/suunto-connection-failed.js";
 
 export {
   PlanFailureReasonSchema,
@@ -96,6 +103,47 @@ export const suuntoStatusContract = defineContract("suuntoStatus", {
   failure: Schema.Never,
   input: Schema.Struct({}),
   output: Schema.Struct({ connected: Schema.Boolean }),
+});
+
+const isWebUrl = (input: string) =>
+  URL.canParse(input) && ["http:", "https:"].includes(new URL(input).protocol);
+
+export const connectSuuntoContract = defineContract("connectSuunto", {
+  annotations: { openWorld: true },
+  description:
+    "Start connecting the athlete's Suunto account and return the Suunto sign-in URL",
+  failure: SuuntoConnectionFailed,
+  input: Schema.Struct({
+    callbackUrl: Schema.String.check(
+      Schema.makeFilter(isWebUrl, { description: "an http or https URL" })
+    ).annotate({
+      description: "Where Suunto sends the athlete back after sign-in",
+    }),
+  }),
+  output: Schema.Struct({ authorizeUrl: Schema.String }),
+});
+
+export const completeSuuntoConnectionContract = defineContract(
+  "completeSuuntoConnection",
+  {
+    annotations: { openWorld: true },
+    description:
+      "Finish connecting Suunto with the code and state Suunto returned to the callback",
+    failure: SuuntoConnectionFailed,
+    input: Schema.Struct({
+      code: Schema.NonEmptyString.check(Schema.isMaxLength(4096)),
+      state: Schema.NonEmptyString.check(Schema.isMaxLength(256)),
+    }),
+    output: Schema.Struct({ connected: Schema.Literal(true) }),
+  }
+);
+
+export const disconnectSuuntoContract = defineContract("disconnectSuunto", {
+  annotations: { destructive: true, idempotent: true, openWorld: true },
+  description: "Revoke and forget the athlete's Suunto connection",
+  failure: SuuntoConnectionFailed,
+  input: Schema.Struct({}),
+  output: Schema.Struct({ connected: Schema.Literal(false) }),
 });
 
 export const coachingContracts = [

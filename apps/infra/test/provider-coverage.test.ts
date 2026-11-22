@@ -3,7 +3,7 @@ import { expect, it } from "@effect/vitest";
 import { AuthProviders, Stage } from "alchemy";
 import { AlchemyContextLive } from "alchemy/AlchemyContext";
 import { tryFindProviderRegistrationByType } from "alchemy/Provider";
-import { Effect, Layer, Option } from "effect";
+import { ConfigProvider, Effect, Layer, Option } from "effect";
 import * as HttpClient from "effect/http/HttpClient";
 
 import stack from "../alchemy.run.js";
@@ -12,6 +12,11 @@ const services = Layer.mergeAll(
   AlchemyContextLive.pipe(Layer.provideMerge(NodeServices.layer)),
   Layer.succeed(Stage, "prod"),
   Layer.succeed(AuthProviders, {}),
+  ConfigProvider.layer(
+    ConfigProvider.fromUnknown({
+      SUUNTO_TOKEN_KEY: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    })
+  ),
   Layer.succeed(
     HttpClient.HttpClient,
     HttpClient.make(() =>
