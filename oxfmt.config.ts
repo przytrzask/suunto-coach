@@ -5,6 +5,7 @@ export default defineConfig({
   ...ultracite,
   ignorePatterns: [
     ...(ultracite.ignorePatterns ?? []),
+    "skills/e2e/**",
     "skills/security-audit/**",
   ],
   overrides: [
