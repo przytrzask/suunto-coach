@@ -1,13 +1,21 @@
 import { defineContract } from "@rat-stack/capability/contract";
 import { Schema } from "effect";
 
+import { CoachReplySchema, CoachTurnInputSchema } from "./coaching/chat.js";
 import {
+  ChatLimitReached,
+  CoachUnavailable,
   PlanStoreUnavailable,
   SuuntoConnectionFailed,
   SuuntoNotConnected,
+  TrainingHistoryUnavailable,
   UnknownPlan,
 } from "./coaching/errors.js";
 import { PlanRecordSchema } from "./coaching/plan-record.js";
+import {
+  SUMMARY_MAX_WEEKS,
+  TrainingSummarySchema,
+} from "./coaching/training-summary.js";
 import { PlanIdSchema, TrainingGoalSchema } from "./coaching/training.js";
 import { FileStatsError, FileStatsSchema } from "./stats.js";
 
@@ -24,6 +32,7 @@ export const inspectFileContract = defineContract("inspectFile", {
 });
 
 export {
+  ChatLimitReached,
   CoachUnavailable,
   PlanRejected,
   PlanStoreUnavailable,
@@ -37,6 +46,29 @@ export {
   SuuntoConnectionFailureSchema,
   type SuuntoConnectionFailure,
 } from "./coaching/suunto-connection-failed.js";
+
+export {
+  CHAT_TEXT_MAX,
+  ChatEntrySchema,
+  CoachBlockSchema,
+  CoachReplySchema,
+  CoachTurnInputSchema,
+  TRANSCRIPT_MAX_ENTRIES,
+  TranscriptSchema,
+  type ChatEntry,
+  type CoachBlock,
+  type CoachReply,
+  type CoachTurnInput,
+  type Transcript,
+} from "./coaching/chat.js";
+
+export {
+  SUMMARY_MAX_WEEKS,
+  TrainingSummarySchema,
+  WeekTotalSchema,
+  type TrainingSummary,
+  type WeekTotal,
+} from "./coaching/training-summary.js";
 
 export {
   PlanFailureReasonSchema,
@@ -111,6 +143,32 @@ export const suuntoStatusContract = defineContract("suuntoStatus", {
   output: Schema.Struct({ connected: Schema.Boolean }),
 });
 
+export const trainingSummaryContract = defineContract("trainingSummary", {
+  annotations: { openWorld: true, readOnly: true },
+  description:
+    "Sum the athlete's recent Suunto training per week (Monday start): minutes, sessions, and sports",
+  failure: Schema.Union([SuuntoNotConnected, TrainingHistoryUnavailable]),
+  input: Schema.Struct({
+    weeks: Schema.Int.check(
+      Schema.isBetween({ maximum: SUMMARY_MAX_WEEKS, minimum: 1 })
+    ).annotate({ description: "How many recent weeks to sum, ending today" }),
+  }),
+  output: TrainingSummarySchema,
+});
+
+export const coachTurnContract = defineContract("coachTurn", {
+  annotations: { openWorld: true, readOnly: true },
+  description:
+    "Answer the athlete's next chat message as their training coach; with no message, open the chat",
+  failure: Schema.Union([
+    SuuntoNotConnected,
+    ChatLimitReached,
+    CoachUnavailable,
+  ]),
+  input: CoachTurnInputSchema,
+  output: CoachReplySchema,
+});
+
 const isWebUrl = (input: string) =>
   URL.canParse(input) && ["http:", "https:"].includes(new URL(input).protocol);
 
@@ -157,6 +215,8 @@ export const coachingContracts = [
   readPlanContract,
   listPlansContract,
   suuntoStatusContract,
+  trainingSummaryContract,
+  coachTurnContract,
 ] as const;
 
 export type { PlanFailureReason, PlanRecord } from "./coaching/plan-record.js";

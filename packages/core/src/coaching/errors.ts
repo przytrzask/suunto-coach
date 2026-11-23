@@ -11,3 +11,5 @@ export { PlanStoreUnavailable } from "./plan-store-unavailable.js";
 export { UnknownPlan } from "./unknown-plan.js";
 
 export { SuuntoConnectionFailed } from "./suunto-connection-failed.js";
+
+export { ChatLimitReached } from "./chat-limit-reached.js";

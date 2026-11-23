@@ -21,7 +21,10 @@ import {
   Path,
   Ref,
   Schema,
+  Stream,
 } from "effect";
+import * as AiError from "effect/ai/AiError";
+import * as LanguageModel from "effect/ai/LanguageModel";
 
 import { DevSnapshotUnreadable } from "./dev-snapshot-unreadable.js";
 
@@ -229,5 +232,23 @@ export const devCoachLayer = Layer.succeed(
   Coach.of({
     draft: ({ baselineMinutes, goal }) =>
       Effect.succeed(templateDraft(goal, baselineMinutes)),
+  })
+);
+
+const missingKey = AiError.make({
+  method: "generateText",
+  module: "LanguageModel",
+  reason: new AiError.AuthenticationError({
+    description:
+      "ANTHROPIC_API_KEY is not set. The coach chat calls Claude in dev. Fix: add `ANTHROPIC_API_KEY` to `.env.local` and run `pnpm env:check`.",
+    kind: "MissingKey",
+  }),
+});
+
+export const devChatModelWithoutKeyLayer = Layer.effect(
+  LanguageModel.LanguageModel,
+  LanguageModel.make({
+    generateText: () => Effect.fail(missingKey),
+    streamText: () => Stream.fail(missingKey),
   })
 );

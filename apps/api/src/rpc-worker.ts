@@ -1,4 +1,5 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
+import { CoachChatConfig } from "@rat-stack/core";
 import { SuuntoConfig, suuntoLayer } from "@rat-stack/suunto";
 import { d1SuuntoVaultLayer } from "@rat-stack/suunto/d1";
 import * as Aead from "effect/crypto/Aead";
@@ -18,7 +19,11 @@ const crypto = Layer.mergeAll(Aead.layerWebCrypto, Digest.layerWebCrypto).pipe(
   Layer.provideMerge(SecureRandom.layerWebCrypto)
 );
 
-const backendLayer = Layer.mergeAll(suuntoLayer, unconfiguredLayer).pipe(
+const backendLayer = Layer.mergeAll(
+  suuntoLayer,
+  unconfiguredLayer,
+  CoachChatConfig.layer
+).pipe(
   Layer.provide(d1SuuntoVaultLayer),
   Layer.provide(SuuntoConfig.layer),
   Layer.provide(FetchHttpClient.layer),

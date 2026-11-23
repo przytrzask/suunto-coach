@@ -1,6 +1,7 @@
 import { toRpc } from "@rat-stack/capability/rpc";
 import type {
   Coach,
+  CoachChatConfig,
   SuuntoConnectionFailed,
   PlanRuns,
   PlanStore,
@@ -20,6 +21,7 @@ import {
 } from "@rat-stack/core/contracts";
 import type { AthleteId } from "@rat-stack/core/contracts";
 import { Context, Effect, Inspectable, Layer, Option, Schema } from "effect";
+import type * as LanguageModel from "effect/ai/LanguageModel";
 import * as Digest from "effect/crypto/Digest";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
@@ -160,7 +162,9 @@ const disconnect = disconnectSuunto.handler({}).pipe(
 
 export type BackendServices =
   | Coach
+  | CoachChatConfig
   | Digest.Digest
+  | LanguageModel.LanguageModel
   | PlanRuns
   | PlanStore
   | SecureRandom.SecureRandom

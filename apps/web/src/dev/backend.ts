@@ -1,9 +1,11 @@
 import { toRpc } from "@rat-stack/capability/rpc";
 import {
   AnthropicCoachConfig,
+  anthropicChatModelLayer,
   anthropicCoachLayer,
 } from "@rat-stack/coach-anthropic";
 import {
+  CoachChatConfig,
   CoachingConfig,
   CurrentAthlete,
   coachingCapabilities,
@@ -17,7 +19,12 @@ import { FetchHttpClient, HttpRouter, HttpServerResponse } from "effect/http";
 import { RpcSerialization, RpcServer } from "effect/rpc";
 
 import type { BackendFetch } from "../server/rpc.js";
-import { DevSuunto, devCoachLayer, devTrainingHistoryLayer } from "./fakes.js";
+import {
+  DevSuunto,
+  devChatModelWithoutKeyLayer,
+  devCoachLayer,
+  devTrainingHistoryLayer,
+} from "./fakes.js";
 
 const coaching = toRpc(coachingCapabilities);
 
@@ -30,11 +37,11 @@ const coachLayer = Layer.unwrap(
   Config.option(Config.Redacted("ANTHROPIC_API_KEY")).pipe(
     Effect.map((key) =>
       Option.isSome(key)
-        ? anthropicCoachLayer.pipe(
+        ? Layer.mergeAll(anthropicCoachLayer, anthropicChatModelLayer).pipe(
             Layer.provide(AnthropicCoachConfig.layer),
             Layer.provide(FetchHttpClient.layer)
           )
-        : devCoachLayer
+        : Layer.mergeAll(devCoachLayer, devChatModelWithoutKeyLayer)
     ),
     Effect.orDie
   )
@@ -49,6 +56,7 @@ const adapters = Layer.mergeAll(
 const services = localPlanRunsLayer.pipe(
   Layer.provideMerge(adapters),
   Layer.provideMerge(devAthlete),
+  Layer.provideMerge(CoachChatConfig.layer),
   Layer.provide(CoachingConfig.layer),
   Layer.provide(SecureRandom.layerWebCrypto)
 );

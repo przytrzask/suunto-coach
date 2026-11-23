@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { TrainingHistory } from "@rat-stack/core";
+import { CoachChatConfig, TrainingHistory } from "@rat-stack/core";
 import { AthleteIdSchema } from "@rat-stack/core/contracts";
 import {
   SuuntoConfig,
@@ -34,7 +34,15 @@ const harness = Effect.gen(function* makeHarness() {
 
   const services = yield* Effect.context<BackendServices>().pipe(
     Effect.provide(
-      Layer.mergeAll(suuntoLayer, unconfiguredLayer).pipe(
+      Layer.mergeAll(
+        suuntoLayer,
+        unconfiguredLayer,
+        CoachChatConfig.configLayer({
+          maxMessages: 50,
+          maxSteps: 4,
+          turnTimeoutSeconds: 30,
+        })
+      ).pipe(
         Layer.provide(memorySuuntoVaultLayer),
         Layer.provide(Layer.succeed(HttpClient.HttpClient, fake.client)),
         Layer.provide(

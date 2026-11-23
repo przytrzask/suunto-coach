@@ -27,7 +27,27 @@ export {
   type FileStats,
 } from "./stats.js";
 
-export { coachingCapabilities } from "./coaching/coaching.js";
+export { coachingCapabilities } from "./coaching/capabilities.js";
+
+export {
+  listPlans,
+  readPlan,
+  requestPlan,
+  suuntoStatus,
+  trainingSummary,
+} from "./coaching/coaching.js";
+
+export { coachTurn, runTurn } from "./coaching/chat-turn.js";
+
+export { CoachChatConfig } from "./coaching/chat-config.js";
+
+export { COACH_CHAT_SYSTEM, toPrompt } from "./coaching/chat-prompt.js";
+
+export { coachTools } from "./coaching/chat-tools.js";
+
+export { coachFailure } from "./coaching/coach-failure.js";
+
+export { weeklyTotals } from "./coaching/training-summary.js";
 
 export {
   Coach,

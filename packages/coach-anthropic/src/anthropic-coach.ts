@@ -1,33 +1,12 @@
-import * as AnthropicClient from "@effect/ai-anthropic/AnthropicClient";
-import * as AnthropicLanguageModel from "@effect/ai-anthropic/AnthropicLanguageModel";
-import { Coach, CoachUnavailable } from "@rat-stack/core";
+import { Coach, CoachUnavailable, coachFailure } from "@rat-stack/core";
 import { PlanDraftSchema } from "@rat-stack/core/contracts";
 import { Duration, Effect, Layer } from "effect";
-import type { AiError } from "effect/ai/AiError";
 import * as LanguageModel from "effect/ai/LanguageModel";
 import type { HttpClient } from "effect/http/HttpClient";
 
+import { anthropicChatModelLayer } from "./chat-model.js";
 import { AnthropicCoachConfig } from "./coach-config.js";
 import { COACH_SYSTEM, coachPrompt } from "./prompt.js";
-
-const decodeReasons = new Set([
-  "InvalidOutputError",
-  "StructuredOutputError",
-  "UnsupportedSchemaError",
-]);
-
-const transportReasons = new Set(["NetworkError"]);
-
-const failurePhase = (error: AiError) => {
-  if (decodeReasons.has(error.reason._tag)) {
-    return "decode";
-  }
-
-  return transportReasons.has(error.reason._tag) ? "request" : "status";
-};
-
-export const coachFailure = (error: AiError) =>
-  new CoachUnavailable({ cause: error, phase: failurePhase(error) });
 
 export const anthropicCoachLayer: Layer.Layer<
   Coach,
@@ -37,12 +16,7 @@ export const anthropicCoachLayer: Layer.Layer<
   Coach,
   Effect.gen(function* makeAnthropicCoach() {
     const config = yield* AnthropicCoachConfig;
-    const client = yield* AnthropicClient.make({ apiKey: config.apiKey });
-
-    const model = yield* AnthropicLanguageModel.make({
-      config: { max_tokens: config.maxTokens },
-      model: config.model,
-    }).pipe(Effect.provideService(AnthropicClient.AnthropicClient, client));
+    const model = yield* LanguageModel.LanguageModel;
 
     const timeout = Duration.seconds(config.timeoutSeconds);
 
@@ -75,4 +49,4 @@ export const anthropicCoachLayer: Layer.Layer<
         ),
     });
   })
-);
+).pipe(Layer.provide(anthropicChatModelLayer));
