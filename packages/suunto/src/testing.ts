@@ -1,4 +1,4 @@
-import { Effect, Predicate, Ref, Schema } from "effect";
+import { DateTime, Effect, Option, Predicate, Ref, Schema } from "effect";
 import * as Digest from "effect/crypto/Digest";
 import * as Base64Url from "effect/encoding/Base64Url";
 import * as HttpClient from "effect/http/HttpClient";
@@ -25,8 +25,30 @@ interface IssuedCode {
   readonly redirectUri: string;
 }
 
+export const FakeSuuntoWorkoutSchema = Schema.Struct({
+  activityName: Schema.String,
+  energy: Schema.Finite,
+  hrAvgValue: Schema.optionalKey(Schema.Finite),
+  maxSpeed: Schema.Finite,
+  startTime: Schema.String,
+  stopTime: Schema.String,
+  totalDistance: Schema.Finite,
+  totalTimeSeconds: Schema.Finite,
+  tss: Schema.Struct({ trainingStressScore: Schema.Finite }),
+  workoutId: Schema.String,
+});
+
+export type FakeSuuntoWorkout = typeof FakeSuuntoWorkoutSchema.Type;
+
+export interface WorkoutQuery {
+  readonly endDate: string;
+  readonly startDate: string;
+}
+
 export interface FakeSuuntoState {
   readonly accessTokens: ReadonlySet<string>;
+  readonly workoutQueries: readonly WorkoutQuery[];
+  readonly workouts: readonly FakeSuuntoWorkout[];
   readonly codes: ReadonlyMap<string, IssuedCode>;
   readonly issued: number;
   readonly mcpMethods: readonly string[];
@@ -45,6 +67,8 @@ const initial: FakeSuuntoState = {
   registrations: 0,
   revoked: [],
   tokenCalls: 0,
+  workoutQueries: [],
+  workouts: [],
 };
 
 const json = (
@@ -59,8 +83,26 @@ const RpcMessage = Schema.fromJsonString(
   Schema.Struct({
     id: Schema.optionalKey(Schema.Finite),
     method: Schema.String,
+    params: Schema.optionalKey(Schema.Json),
   })
 );
+
+const ListWorkoutsCall = Schema.Struct({
+  arguments: Schema.Struct({
+    endDate: Schema.String,
+    limit: Schema.optionalKey(Schema.Int),
+    startDate: Schema.String,
+  }),
+  name: Schema.Literal("list_user_workouts"),
+});
+
+const WINDOW_LIMIT_MS = 28 * 86_400_000;
+
+const instant = (text: string) =>
+  Option.map(
+    DateTime.make(/[zZ]|[+-]\d{2}:\d{2}$/u.test(text) ? text : `${text}Z`),
+    DateTime.toEpochMillis
+  );
 
 const requestText = (request: HttpClientRequest.HttpClientRequest) =>
   Predicate.isTagged(request.body, "Uint8Array")
@@ -73,6 +115,13 @@ const without = <A>(set: ReadonlySet<A>, value: A) => {
 
   return next;
 };
+
+const toolText = (id: number | null, text: string, isError: boolean) =>
+  json({
+    id,
+    jsonrpc: "2.0",
+    result: { content: [{ text, type: "text" }], isError },
+  });
 
 export const makeFakeSuunto = Effect.gen(function* makeFakeSuunto() {
   const state = yield* Ref.make(initial);
@@ -191,6 +240,54 @@ export const makeFakeSuunto = Effect.gen(function* makeFakeSuunto() {
     })).pipe(Effect.as(empty(200)));
   };
 
+  const listWorkouts = Effect.fn("FakeSuunto.listWorkouts")(
+    function* listWorkouts(id: number | null, params: Schema.Json | undefined) {
+      const decoded = Schema.decodeUnknownOption(ListWorkoutsCall)(params);
+
+      if (Option.isNone(decoded)) {
+        return toolText(id, "unknown tool or arguments", true);
+      }
+
+      const query = decoded.value.arguments;
+      const start = instant(query.startDate);
+      const end = instant(query.endDate);
+
+      if (
+        Option.isNone(start) ||
+        Option.isNone(end) ||
+        start.value >= end.value ||
+        end.value - start.value > WINDOW_LIMIT_MS
+      ) {
+        return toolText(
+          id,
+          "startDate must be before endDate and within 28 days",
+          true
+        );
+      }
+
+      const current = yield* Ref.updateAndGet(state, (latest) => ({
+        ...latest,
+        workoutQueries: [
+          ...latest.workoutQueries,
+          { endDate: query.endDate, startDate: query.startDate },
+        ],
+      }));
+
+      const inRange = current.workouts.filter((workout) =>
+        Option.match(instant(workout.startTime), {
+          onNone: () => false,
+          onSome: (at) => at >= start.value && at < end.value,
+        })
+      );
+
+      return toolText(
+        id,
+        JSON.stringify(inRange.slice(0, query.limit ?? 50)),
+        false
+      );
+    }
+  );
+
   const mcp = Effect.fn("FakeSuunto.mcp")(function* mcp(
     headers: Readonly<Record<string, string | undefined>>,
     text: string
@@ -240,6 +337,10 @@ export const makeFakeSuunto = Effect.gen(function* makeFakeSuunto() {
       return new Response(`event: message\ndata: ${reply}\n\n`, {
         headers: { "content-type": "text/event-stream" },
       });
+    }
+
+    if (message.method === "tools/call") {
+      return yield* listWorkouts(message.id ?? null, message.params);
     }
 
     return json({
@@ -312,11 +413,15 @@ export const makeFakeSuunto = Effect.gen(function* makeFakeSuunto() {
     refreshTokens: new Set<string>(),
   }));
 
+  const setWorkouts = (workouts: readonly FakeSuuntoWorkout[]) =>
+    Ref.update(state, (current) => ({ ...current, workouts }));
+
   return {
     approve,
     client,
     expireAccessTokens,
     forgetRefreshTokens,
+    setWorkouts,
     state: Ref.get(state),
   };
 });

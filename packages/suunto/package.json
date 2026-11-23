@@ -27,11 +27,13 @@
     "test": "vitest run",
     "build": "tsc -p tsconfig.build.json",
     "check": "pnpm run typecheck",
-    "pretest": "pnpm run --silent build"
+    "pretest": "pnpm run --silent build",
+    "snapshot": "pnpm run --silent build && node dist/snapshot.js"
   },
   "dependencies": {
     "@alchemy.run/cloudflare": "2.0.0-beta.85",
     "@alchemy.run/drizzle": "2.0.0-beta.85",
+    "@effect/platform-node": "4.1.2",
     "@rat-stack/core": "workspace:*",
     "alchemy": "2.0.0-beta.85",
     "drizzle-orm": "1.0.0-rc.5",

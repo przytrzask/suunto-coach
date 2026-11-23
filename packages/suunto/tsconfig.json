@@ -6,10 +6,15 @@
       {
         "name": "@effect/language-service",
         "allowedUnstableApis": [
+          "@effect/platform-node/NodeRuntime",
+          "@effect/platform-node/NodeServices",
           "@effect/vitest",
+          "effect/FileSystem",
+          "effect/Path",
           "effect/crypto/Aead",
           "effect/crypto/Digest",
           "effect/crypto/SecureRandom",
+          "effect/http/FetchHttpClient",
           "effect/http/HttpClient",
           "effect/http/HttpClientError",
           "effect/http/HttpClientRequest",

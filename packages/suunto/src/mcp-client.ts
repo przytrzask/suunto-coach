@@ -18,7 +18,7 @@ const JsonRpcResponseSchema = Schema.Struct({
     Schema.Struct({ code: Schema.Finite, message: Schema.String })
   ),
   id: Schema.optionalKey(Schema.Union([Schema.Finite, Schema.String])),
-  result: Schema.optionalKey(Schema.Unknown),
+  result: Schema.optionalKey(Schema.Json),
 });
 
 const JsonRpcResponseText = Schema.fromJsonString(JsonRpcResponseSchema);
@@ -44,7 +44,7 @@ export type McpParams = Readonly<Record<string, Schema.Json>>;
 export type McpCall = (
   method: string,
   params: McpParams
-) => Effect.Effect<unknown, McpCallFailed>;
+) => Effect.Effect<Schema.Json, McpCallFailed>;
 
 const payloads = (body: string, contentType: string): readonly string[] => {
   if (body.trim().length === 0) {
@@ -179,7 +179,7 @@ export const mcpClient = Effect.gen(function* makeMcpClient() {
           });
         }
 
-        return reply.result;
+        return reply.result ?? null;
       });
 
       return yield* use(call);

@@ -20,3 +20,13 @@ export {
   SuuntoVaultUnavailable,
   type PendingSignIn,
 } from "./vault.js";
+
+export {
+  LIST_WORKOUTS_TOOL,
+  SuuntoWorkoutSchema,
+  sportOf,
+  suuntoWindows,
+  toWorkout,
+  workoutsFromToolResult,
+  type SuuntoWorkout,
+} from "./suunto-workouts.js";

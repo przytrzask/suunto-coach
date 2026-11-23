@@ -15,6 +15,13 @@ import { mcpClient } from "./mcp-client.js";
 import type { TokenResponse } from "./oauth.js";
 import { suuntoOAuth } from "./oauth.js";
 import { SuuntoConfig } from "./suunto-config.js";
+import {
+  fetchRange,
+  LIST_WORKOUTS_TOOL,
+  SUUNTO_PAGE_LIMIT,
+  suuntoWindows,
+  workoutsFromToolResult,
+} from "./suunto-workouts.js";
 import type { SuuntoTokens } from "./token-seal.js";
 import { tokenSeal } from "./token-seal.js";
 import type { SuuntoVaultUnavailable } from "./vault.js";
@@ -23,6 +30,8 @@ import { SuuntoVault } from "./vault.js";
 export const CALLBACK_PATH = "/suunto/callback";
 
 const REFRESH_MARGIN_MS = 60_000;
+
+const MAX_HISTORY_WORKOUTS = 500;
 
 const DEFAULT_TOKEN_SECONDS = 3600;
 
@@ -313,17 +322,48 @@ export const suuntoLayer = Layer.unwrap(
           )
         ),
       recent: Effect.fn("TrainingHistory.recent")(
-        function* recent(athlete) {
+        function* recent(athlete, window) {
           const accessToken = yield* freshAccessToken(athlete);
-          yield* recordToolCatalog(accessToken);
 
-          return yield* new TrainingHistoryUnavailable({
-            cause:
-              "The Suunto MCP workout tool is not mapped yet; inspect the recorded tool catalog and map it in packages/suunto",
-            phase: "decode",
-          });
+          const range = fetchRange(window);
+
+          const pages = yield* mcp.withSession(accessToken, (call) =>
+            Effect.forEach(
+              suuntoWindows(range.from, range.to),
+              (dates) =>
+                call("tools/call", {
+                  arguments: { ...dates, limit: SUUNTO_PAGE_LIMIT },
+                  name: LIST_WORKOUTS_TOOL,
+                }).pipe(Effect.flatMap(workoutsFromToolResult)),
+              { concurrency: 1 }
+            )
+          );
+
+          const byId = new Map(
+            pages.flat().map(({ id, workout }) => [id, workout] as const)
+          );
+
+          const workouts = [...byId.values()]
+            .filter(
+              (workout) =>
+                workout.startedOn >= window.from &&
+                workout.startedOn < window.to
+            )
+            .toSorted((left, right) =>
+              left.startedOn.localeCompare(right.startedOn)
+            )
+            .slice(-MAX_HISTORY_WORKOUTS);
+
+          return { from: window.from, to: window.to, workouts };
         },
         Effect.catchTags({
+          McpCallFailed: (cause) =>
+            Effect.fail(
+              new TrainingHistoryUnavailable({
+                cause,
+                phase: cause.unauthorized ? "connect" : "call",
+              })
+            ),
           SuuntoConnectionFailed: (cause) =>
             Effect.fail(
               new TrainingHistoryUnavailable({ cause, phase: "connect" })

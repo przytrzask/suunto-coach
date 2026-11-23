@@ -35,3 +35,6 @@ apps/site/src/.bundled-content.*/
 
 # Muster packet reports and notes in worker clones
 .pi/muster/
+
+# Local snapshots of real athlete data (pnpm suunto:snapshot); never commit
+.dev-data/
