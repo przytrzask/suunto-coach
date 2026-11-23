@@ -56,6 +56,8 @@ export {
 export {
   baselineWeeklyMinutes,
   checkPlan,
+  detailedWeekCount,
+  phaseAllowedMinutes,
   PlanPolicySchema,
   type PlanPolicy,
   type PlanViolation,

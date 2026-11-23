@@ -1,7 +1,11 @@
 import type { Listbox, RadioGroup } from "@foldkit/ui";
 import { DatePicker, Dialog } from "@foldkit/ui";
-import type { PlanRecord, PlanWeek } from "@rat-stack/core/contracts";
-import { GoalEventSchema, PlanStatusSchema } from "@rat-stack/core/contracts";
+import type {
+  PlanPhase,
+  PlanRecord,
+  PlanWeek,
+} from "@rat-stack/core/contracts";
+import { MAX_GOAL_WEEKS, PlanStatusSchema } from "@rat-stack/core/contracts";
 import { Array, Option, Schema } from "effect";
 import { CalendarDateFromIsoString } from "foldkit/calendar";
 import type { Document, Html, HtmlBuilder } from "foldkit/html";
@@ -18,18 +22,15 @@ import type { CoachModel } from "../../client/coach/model.js";
 import {
   Connection,
   DISCONNECT_URL,
+  GoalFormEventSchema,
   Submission,
+  goalFormEvents,
 } from "../../client/coach/model.js";
 import { calendarView, chevronDown } from "./calendar.js";
-import {
-  dayNames,
-  eventLabels,
-  failureText,
-  suuntoNoticeText,
-} from "./copy.js";
+import { dayNames, failureText, suuntoNoticeText } from "./copy.js";
 import * as styles from "./styles.js";
 
-const isGoalEvent = Schema.is(GoalEventSchema);
+const isGoalEvent = Schema.is(GoalFormEventSchema);
 
 const decodeCalendarDate = Schema.decodeSync(CalendarDateFromIsoString);
 
@@ -60,7 +61,7 @@ const goalPickerView = (model: CoachModel, h: HtmlBuilder<CoachMessage>) =>
       ]),
       buttonContent: h.div(
         [h.Class("flex w-full items-center justify-between gap-2")],
-        [h.span([], [eventLabels[model.form.event]]), chevronDown()]
+        [h.span([], [goalFormEvents[model.form.event].title]), chevronDown()]
       ),
       itemToConfig: (event, { isSelected }) => ({
         className: styles.listItem,
@@ -68,11 +69,14 @@ const goalPickerView = (model: CoachModel, h: HtmlBuilder<CoachMessage>) =>
           [h.Class("flex items-center gap-2")],
           [
             h.span([h.Class(isSelected ? "w-4" : "invisible w-4")], ["✓"]),
-            h.span([], [isGoalEvent(event) ? eventLabels[event] : event]),
+            h.span(
+              [],
+              [isGoalEvent(event) ? goalFormEvents[event].title : event]
+            ),
           ]
         ),
       }),
-      items: GoalEventSchema.literals,
+      items: GoalFormEventSchema.literals,
       itemsAttributes: childAttributes([h.Class(styles.listItems)]),
       maybeSelectedValue: Option.some(model.form.event),
     },
@@ -307,7 +311,7 @@ const formView = (model: CoachModel, h: HtmlBuilder<CoachMessage>) =>
           h.Class(styles.control),
           h.Type("number"),
           h.Min("1"),
-          h.Max("24"),
+          h.Max(String(MAX_GOAL_WEEKS)),
           h.Value(model.form.weeks),
           h.OnInput((value) => Message.ChangedWeeks({ value })),
         ])
@@ -373,6 +377,37 @@ const weekView = (h: HtmlBuilder<CoachMessage>, week: PlanWeek) =>
     ]
   );
 
+const hours = (minutes: number) =>
+  (minutes / 60).toFixed(1).replace(/\.0$/u, "");
+
+const phasesView = (
+  h: HtmlBuilder<CoachMessage>,
+  phases: readonly PlanPhase[]
+) =>
+  h.section(
+    [h.Class(styles.week)],
+    [
+      h.h3([h.Class(styles.weekHeading)], ["Phases"]),
+      h.ul(
+        [h.Class(styles.sessionList)],
+        phases.map((phase) =>
+          h.li(
+            [],
+            [
+              h.strong(
+                [],
+                [
+                  `${phase.name} · weeks ${phase.fromWeek}–${phase.toWeek} · ${hours(phase.weeklyMinutes.low)}–${hours(phase.weeklyMinutes.high)} h/week`,
+                ]
+              ),
+              ` ${phase.focus}`,
+            ]
+          )
+        )
+      ),
+    ]
+  );
+
 const planView = (record: PlanRecord, h: HtmlBuilder<CoachMessage>) =>
   PlanStatusSchema.match(record.status, {
     Failed: ({ reason }) =>
@@ -390,6 +425,7 @@ const planView = (record: PlanRecord, h: HtmlBuilder<CoachMessage>) =>
         [],
         [
           h.p([h.Class(styles.rationale)], [draft.rationale]),
+          phasesView(h, draft.phases),
           ...draft.weeks.map((week) => weekView(h, week)),
         ]
       ),
@@ -424,7 +460,7 @@ const plansView = (model: CoachModel, h: HtmlBuilder<CoachMessage>) => {
                       h.OnClick(Message.ClickedPlan({ planId: plan.id })),
                     ],
                     [
-                      `${eventLabels[plan.goal.event]} · ${plan.goal.weeks} weeks from ${plan.goal.startsOn} · ${statusLabel(plan)}`,
+                      `${plan.goal.title} · ${plan.goal.weeks} weeks from ${plan.goal.startsOn} · ${statusLabel(plan)}`,
                     ]
                   ),
                 ]

@@ -44,14 +44,19 @@ export {
   PlanStatusSchema,
 } from "./coaching/plan-record.js";
 
-export { PlanViolationSchema } from "./coaching/plan-rules.js";
+export {
+  PlanViolationSchema,
+  detailedWeekCount,
+} from "./coaching/plan-rules.js";
 
 export {
   AthleteIdSchema,
-  GoalEventSchema,
   IsoDateSchema,
+  MAX_DETAILED_WEEKS,
+  MAX_GOAL_WEEKS,
   PlanDraftSchema,
   PlanIdSchema,
+  PlanPhaseSchema,
   PlanWeekSchema,
   PlannedSessionSchema,
   SessionKindSchema,
@@ -62,6 +67,7 @@ export {
   type AthleteId,
   type PlanDraft,
   type PlanId,
+  type PlanPhase,
   type PlanWeek,
   type PlannedSession,
   type Sport,

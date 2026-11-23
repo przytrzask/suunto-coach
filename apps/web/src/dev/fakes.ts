@@ -2,11 +2,15 @@ import { NodeServices } from "@effect/platform-node";
 import { Coach, TrainingHistory } from "@rat-stack/core";
 import type {
   PlanDraft,
+  PlanPhase,
   PlanWeek,
   TrainingGoal,
   TrainingHistoryData,
 } from "@rat-stack/core/contracts";
-import { TrainingHistorySchema } from "@rat-stack/core/contracts";
+import {
+  TrainingHistorySchema,
+  detailedWeekCount,
+} from "@rat-stack/core/contracts";
 import {
   Context,
   DateTime,
@@ -160,6 +164,37 @@ const sessionsFor = (minutes: number, days: number): PlanWeek["sessions"] => {
     : easy;
 };
 
+const PHASE_WEEKS = 4;
+
+const MAX_TEMPLATE_PHASES = 8;
+
+const templatePhases = (
+  goal: TrainingGoal,
+  baselineMinutes: number
+): readonly PlanPhase[] => {
+  const count = Math.min(
+    MAX_TEMPLATE_PHASES,
+    Math.ceil(goal.weeks / PHASE_WEEKS)
+  );
+
+  const size = Math.ceil(goal.weeks / count);
+
+  return Array.from({ length: count }, (_, index) => {
+    const fromWeek = index * size + 1;
+    const toWeek = Math.min(goal.weeks, fromWeek + size - 1);
+
+    const high = Math.floor(baselineMinutes * (1 + WEEKLY_GROWTH) ** toWeek);
+
+    return {
+      focus: "Build aerobic volume with a lighter last week",
+      fromWeek,
+      name: `Block ${index + 1}`,
+      toWeek,
+      weeklyMinutes: { high, low: Math.floor(high * DELOAD_RATIO) },
+    };
+  }).filter((phase) => phase.fromWeek <= goal.weeks);
+};
+
 export const templateDraft = (
   goal: TrainingGoal,
   baselineMinutes: number
@@ -167,7 +202,7 @@ export const templateDraft = (
   let peak = baselineMinutes;
   const weeks: PlanWeek[] = [];
 
-  for (let week = 1; week <= goal.weeks; week += 1) {
+  for (let week = 1; week <= detailedWeekCount(goal); week += 1) {
     const deload = week % DELOAD_EVERY === 0;
 
     const minutes = Math.floor(
@@ -183,6 +218,7 @@ export const templateDraft = (
   }
 
   return {
+    phases: templatePhases(goal, baselineMinutes),
     rationale: `Template plan from a ${baselineMinutes}-minute weekly baseline. Development coach only; the real coach replaces it.`,
     weeks,
   };

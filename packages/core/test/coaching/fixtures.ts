@@ -1,9 +1,14 @@
 import { DateTime, Schema } from "effect";
 
 import type { PlanPolicy } from "../../src/coaching/plan-rules.js";
-import { weekMinutes } from "../../src/coaching/plan-rules.js";
+import {
+  detailedWeekCount,
+  weekMinutes,
+} from "../../src/coaching/plan-rules.js";
+import { MAX_GOAL_WEEKS } from "../../src/coaching/training.js";
 import type {
   PlanDraft,
+  PlanPhase,
   PlanWeek,
   TrainingGoal,
   TrainingHistoryData,
@@ -24,7 +29,9 @@ export const GeneratedGoal = Schema.Struct({
   startOffsetDays: Schema.Int.check(
     Schema.isBetween({ maximum: 3650, minimum: 0 })
   ),
-  weeks: Schema.Int.check(Schema.isBetween({ maximum: 24, minimum: 1 })),
+  weeks: Schema.Int.check(
+    Schema.isBetween({ maximum: MAX_GOAL_WEEKS, minimum: 1 })
+  ),
 });
 
 export const GeneratedWorkouts = Schema.Array(
@@ -36,7 +43,45 @@ export const GeneratedWorkouts = Schema.Array(
 
 export const GeneratedLoads = Schema.Array(
   Schema.Finite.check(Schema.isBetween({ maximum: 1, minimum: 0 }))
-).check(Schema.isMinLength(24), Schema.isMaxLength(24));
+).check(Schema.isMinLength(8), Schema.isMaxLength(8));
+
+const MAX_PHASES = 8;
+
+const WEEK_MINUTES_CAP = 10_080;
+
+export const phasesFor = (
+  goal: TrainingGoal,
+  baseline: number,
+  policy: PlanPolicy,
+  loads: readonly number[]
+): readonly PlanPhase[] => {
+  const count = Math.min(MAX_PHASES, goal.weeks);
+  const size = Math.ceil(goal.weeks / count);
+  const phases: PlanPhase[] = [];
+
+  for (let fromWeek = 1; fromWeek <= goal.weeks; fromWeek += size) {
+    const toWeek = Math.min(goal.weeks, fromWeek + size - 1);
+
+    const high = Math.min(
+      WEEK_MINUTES_CAP,
+      Math.floor(
+        baseline *
+          (1 + policy.rampRatio) ** toWeek *
+          (loads[phases.length] ?? 1)
+      )
+    );
+
+    phases.push({
+      focus: "Aerobic volume",
+      fromWeek,
+      name: `Phase ${phases.length + 1}`,
+      toWeek,
+      weeklyMinutes: { high, low: Math.floor(high / 2) },
+    });
+  }
+
+  return phases;
+};
 
 const EPOCH = DateTime.makeUnsafe("2024-01-01T00:00:00Z");
 
@@ -48,9 +93,10 @@ export const policyFrom = (policy: typeof GeneratedPolicy.Type): PlanPolicy =>
 
 export const goalFrom = (goal: typeof GeneratedGoal.Type): TrainingGoal => ({
   daysPerWeek: goal.daysPerWeek,
-  event: "half-marathon",
   notes: "",
+  sports: ["run"],
   startsOn: isoDate(goal.startOffsetDays + 120),
+  title: "Half marathon",
   weeks: goal.weeks,
 });
 
@@ -117,7 +163,7 @@ export const conservativeDraft = (
   let peak = baseline;
   const weeks: PlanWeek[] = [];
 
-  for (let index = 0; index < goal.weeks; index += 1) {
+  for (let index = 0; index < detailedWeekCount(goal); index += 1) {
     const allowed = Math.floor(peak * (1 + policy.rampRatio));
 
     const target = Math.max(
@@ -130,5 +176,9 @@ export const conservativeDraft = (
     peak = Math.max(peak, weekMinutes(week));
   }
 
-  return { rationale: "Generated conservative plan", weeks };
+  return {
+    phases: phasesFor(goal, baseline, policy, loads),
+    rationale: "Generated conservative plan",
+    weeks,
+  };
 };

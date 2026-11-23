@@ -23,9 +23,10 @@ const athlete = Schema.decodeSync(AthleteIdSchema);
 
 const goal: TrainingGoal = {
   daysPerWeek: 4,
-  event: "half-marathon",
   notes: "Knee niggle last spring",
+  sports: ["run"],
   startsOn: "2026-11-09",
+  title: "Half marathon",
   weeks: 10,
 };
 

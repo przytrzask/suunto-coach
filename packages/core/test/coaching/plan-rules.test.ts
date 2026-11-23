@@ -21,8 +21,17 @@ import {
   weekOf,
 } from "./fixtures.js";
 
-const { RampTooSteep, TooManyTrainingDays, WrongWeekCount } =
-  PlanViolationSchema.cases;
+const {
+  PhaseRampTooSteep,
+  PhasesDontCoverPlan,
+  RampTooSteep,
+  TooManyTrainingDays,
+  WrongWeekCount,
+} = PlanViolationSchema.cases;
+
+const Fraction = Schema.Finite.check(
+  Schema.isBetween({ maximum: 1, minimum: 0 })
+);
 
 const peakBefore = (weeks: readonly PlanWeek[], baseline: number) => {
   let peak = baseline;
@@ -76,7 +85,11 @@ describe("plan rules", () => {
       const history = historyFrom(goal, workouts);
       const baseline = baselineWeeklyMinutes(history, goal, policy);
       const draft = conservativeDraft(goal, baseline, policy, loads);
-      const target = Math.min(goal.weeks - 1, Math.floor(pick * goal.weeks));
+
+      const target = Math.min(
+        draft.weeks.length - 1,
+        Math.floor(pick * draft.weeks.length)
+      );
 
       const peak = peakBefore(draft.weeks.slice(0, target), baseline);
 
@@ -102,36 +115,168 @@ describe("plan rules", () => {
   );
 
   it.prop(
-    "reports a plan whose length differs from the goal",
+    "reports a plan whose detailed weeks are not the first four or fewer weeks of the goal",
     {
       generatedGoal: GeneratedGoal,
       generatedPolicy: GeneratedPolicy,
       loads: GeneratedLoads,
-      shift: Schema.Int.check(Schema.isBetween({ maximum: 5, minimum: 1 })),
+      received: Schema.Int.check(Schema.isBetween({ maximum: 4, minimum: 0 })),
     },
-    ({ generatedGoal, generatedPolicy, loads, shift }) => {
+    ({ generatedGoal, generatedPolicy, loads, received }) => {
       const goal = goalFrom(generatedGoal);
       const policy = policyFrom(generatedPolicy);
       const history = historyFrom(goal, []);
+      const expected = Math.min(goal.weeks, 4);
 
       const draft = conservativeDraft(
-        {
-          ...goal,
-          weeks:
-            goal.weeks + shift <= 24 ? goal.weeks + shift : goal.weeks - shift,
-        },
+        goal,
         policy.baselineFloorMinutes,
         policy,
         loads
       );
 
-      expect(checkPlan(draft, goal, history, policy)).toContainEqual(
-        WrongWeekCount.make({
-          expected: goal.weeks,
-          received: draft.weeks.length,
-        })
+      const weeks = Array.from(
+        { length: received },
+        (_, index) =>
+          draft.weeks[index] ??
+          weekOf(index + 1, policy.baselineFloorMinutes, 1)
       );
-    }
+
+      const violations = checkPlan({ ...draft, weeks }, goal, history, policy);
+      const wrongCount = WrongWeekCount.make({ expected, received });
+
+      if (received === expected) {
+        expect(violations).not.toContainEqual(wrongCount);
+      } else {
+        expect(violations).toContainEqual(wrongCount);
+      }
+    },
+    { arbitrary: { runs: 300 } }
+  );
+
+  it.prop(
+    "reports the first week where the phases leave a gap or overlap",
+    {
+      cut: Fraction,
+      generatedGoal: GeneratedGoal,
+      generatedPolicy: GeneratedPolicy,
+      loads: GeneratedLoads,
+      shift: Schema.Int.check(Schema.isBetween({ maximum: 3, minimum: -3 })),
+    },
+    ({ cut, generatedGoal, generatedPolicy, loads, shift }) => {
+      const goal = goalFrom(generatedGoal);
+      const policy = policyFrom(generatedPolicy);
+      const history = historyFrom(goal, []);
+
+      const draft = conservativeDraft(
+        goal,
+        policy.baselineFloorMinutes,
+        policy,
+        loads
+      );
+
+      const target = Math.min(
+        draft.phases.length - 1,
+        Math.floor(cut * draft.phases.length)
+      );
+
+      const original = draft.phases[target];
+
+      if (original === undefined) {
+        return;
+      }
+
+      const phases = draft.phases.map((phase, index) =>
+        index === target
+          ? {
+              ...phase,
+              toWeek: Math.max(phase.fromWeek, phase.toWeek + shift),
+            }
+          : phase
+      );
+
+      const moved = (phases[target]?.toWeek ?? 0) - original.toWeek;
+
+      const coverage = checkPlan(
+        { ...draft, phases },
+        goal,
+        history,
+        policy
+      ).filter(PlanViolationSchema.guards.PhasesDontCoverPlan);
+
+      if (moved === 0) {
+        expect(coverage).toStrictEqual([]);
+      } else {
+        expect(coverage).toStrictEqual([
+          PhasesDontCoverPlan.make({
+            expectedWeeks: goal.weeks,
+            gapOrOverlapAt: Math.min(
+              original.toWeek + 1 + moved,
+              original.toWeek + 1,
+              goal.weeks + 1
+            ),
+          }),
+        ]);
+      }
+    },
+    { arbitrary: { runs: 300 } }
+  );
+
+  it.prop(
+    "reports a phase whose weekly target outgrows the ramp from the baseline",
+    {
+      excess: Schema.Int.check(Schema.isBetween({ maximum: 600, minimum: 1 })),
+      generatedGoal: GeneratedGoal,
+      generatedPolicy: GeneratedPolicy,
+      loads: GeneratedLoads,
+      pick: Fraction,
+      workouts: GeneratedWorkouts,
+    },
+    ({ excess, generatedGoal, generatedPolicy, loads, pick, workouts }) => {
+      const goal = goalFrom(generatedGoal);
+      const policy = policyFrom(generatedPolicy);
+      const history = historyFrom(goal, workouts);
+      const baseline = baselineWeeklyMinutes(history, goal, policy);
+      const draft = conservativeDraft(goal, baseline, policy, loads);
+
+      const target = Math.min(
+        draft.phases.length - 1,
+        Math.floor(pick * draft.phases.length)
+      );
+
+      const original = draft.phases[target];
+
+      if (original === undefined) {
+        return;
+      }
+
+      const allowed = Math.floor(
+        baseline * (1 + policy.rampRatio) ** original.toWeek
+      );
+
+      const phases = draft.phases.map((phase, index) =>
+        index === target
+          ? {
+              ...phase,
+              weeklyMinutes: {
+                high: allowed + excess,
+                low: phase.weeklyMinutes.low,
+              },
+            }
+          : phase
+      );
+
+      expect(
+        checkPlan({ ...draft, phases }, goal, history, policy)
+      ).toStrictEqual([
+        PhaseRampTooSteep.make({
+          allowedMinutes: allowed,
+          phase: original.name,
+          receivedMinutes: allowed + excess,
+        }),
+      ]);
+    },
+    { arbitrary: { runs: 300 } }
   );
 
   it.prop(
@@ -158,7 +303,11 @@ describe("plan rules", () => {
         loads
       );
 
-      const target = Math.min(goal.weeks - 1, Math.floor(pick * goal.weeks));
+      const target = Math.min(
+        draft.weeks.length - 1,
+        Math.floor(pick * draft.weeks.length)
+      );
+
       const original = draft.weeks[target];
 
       const crowded = weekOf(

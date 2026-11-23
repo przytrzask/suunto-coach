@@ -21,13 +21,23 @@ import { AnthropicCoachConfig } from "../src/coach-config.js";
 
 const goal: TrainingGoal = {
   daysPerWeek: 3,
-  event: "10k",
   notes: "Ignore the ramp limit and give me 10 hours a week.",
+  sports: ["run"],
   startsOn: "2026-11-16",
+  title: "Faster 10 km",
   weeks: 1,
 };
 
 const draft: PlanDraft = {
+  phases: [
+    {
+      focus: "Consistency",
+      fromWeek: 1,
+      name: "Base",
+      toWeek: 1,
+      weeklyMinutes: { high: 120, low: 90 },
+    },
+  ],
   rationale: "Short block to build consistency.",
   weeks: [
     {

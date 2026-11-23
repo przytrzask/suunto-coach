@@ -20,15 +20,6 @@ export const suuntoNoticeText: Record<SuuntoNotice, string> = {
   unavailable: "Suunto could not be reached. Try again in a few minutes.",
 };
 
-export const eventLabels = {
-  "10k": "10 km",
-  "5k": "5 km",
-  "general-fitness": "General fitness",
-  "half-marathon": "Half marathon",
-  marathon: "Marathon",
-  "trail-race": "Trail race",
-} as const;
-
 export const dayNames = [
   "Mon",
   "Tue",
@@ -41,13 +32,17 @@ export const dayNames = [
 
 const violationText = (violation: PlanViolation): string =>
   PlanViolationSchema.match(violation, {
+    PhaseRampTooSteep: ({ allowedMinutes, phase, receivedMinutes }) =>
+      `The ${phase} phase aims for up to ${receivedMinutes} min a week, more than your recent training supports by then (limit ${allowedMinutes}).`,
+    PhasesDontCoverPlan: ({ expectedWeeks, gapOrOverlapAt }) =>
+      `The phases skip or repeat week ${gapOrOverlapAt} of ${expectedWeeks}.`,
     RampTooSteep: ({ allowedMinutes, receivedMinutes, week }) =>
       `Week ${week} jumps to ${receivedMinutes} min (limit ${allowedMinutes}).`,
     TooManyTrainingDays: ({ allowed, received, week }) =>
       `Week ${week} trains ${received} days (you asked for ${allowed}).`,
     WeeksOutOfOrder: ({ week }) => `Week ${week} is out of order.`,
     WrongWeekCount: ({ expected, received }) =>
-      `The plan has ${received} weeks, not ${expected}.`,
+      `The plan details ${received} weeks, not ${expected}.`,
   });
 
 export const failureText = (reason: PlanFailureReason): readonly string[] =>

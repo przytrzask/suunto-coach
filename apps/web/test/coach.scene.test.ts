@@ -45,9 +45,10 @@ const connected: CoachModel = {
 
 const goal: TrainingGoal = {
   daysPerWeek: 4,
-  event: "half-marathon",
   notes: "",
+  sports: ["run"],
   startsOn: "2026-11-09",
+  title: "Half marathon",
   weeks: 8,
 };
 
@@ -63,6 +64,15 @@ const ready: PlanRecord = {
   ...pending,
   status: Ready.make({
     draft: {
+      phases: [
+        {
+          focus: "Easy aerobic running",
+          fromWeek: 1,
+          name: "Base",
+          toWeek: 8,
+          weeklyMinutes: { high: 240, low: 180 },
+        },
+      ],
       rationale: "Build volume gently.",
       weeks: [
         {
@@ -135,6 +145,8 @@ describe("coach page", () => {
       Command.resolve(PollPlan, Message.PolledPlan({ record: ready })),
       expect(role("heading", { name: "Week 1: Aerobic base" })).toExist(),
       expect(text("Build volume gently.")).toExist(),
+      expect(role("button", { name: /^Half marathon · 8 weeks/u })).toExist(),
+      expect(text("Base · weeks 1–8 · 3–4 h/week")).toExist(),
       Command.expectNone()
     );
   });
@@ -143,9 +155,9 @@ describe("coach page", () => {
     scene(
       { update, view },
       given(connected),
-      type(label("Weeks"), "30"),
+      type(label("Weeks"), "60"),
       submit(role("form")),
-      expect(role("alert")).toContainText("1 to 24 weeks"),
+      expect(role("alert")).toContainText("1 to 52 weeks"),
       Command.expectNone()
     );
   });

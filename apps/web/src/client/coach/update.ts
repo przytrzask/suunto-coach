@@ -1,6 +1,6 @@
 import { DatePicker, Dialog, Listbox, RadioGroup } from "@foldkit/ui";
 import type { PlanRecord } from "@rat-stack/core/contracts";
-import { GoalEventSchema, PlanStatusSchema } from "@rat-stack/core/contracts";
+import { MAX_GOAL_WEEKS, PlanStatusSchema } from "@rat-stack/core/contracts";
 import { Option, Schema } from "effect";
 import { Update } from "foldkit";
 import { CalendarDateFromIsoString } from "foldkit/calendar";
@@ -18,7 +18,13 @@ import { DaysPicker, GoalPicker } from "./controls.js";
 import { Message } from "./message.js";
 import type { CoachMessage } from "./message.js";
 import type { CoachModel, CoachPageFlags, GoalFormValues } from "./model.js";
-import { Connection, Submission, initialModel } from "./model.js";
+import {
+  Connection,
+  GoalFormEventSchema,
+  Submission,
+  goalFormEvents,
+  initialModel,
+} from "./model.js";
 
 type Return = Update.Return<CoachModel, CoachMessage, CoachClient>;
 
@@ -51,7 +57,7 @@ const openDisconnectDialog = Update.foldChildStep({
   update: Dialog.open,
 });
 
-const isGoalEvent = Schema.is(GoalEventSchema);
+const isGoalEvent = Schema.is(GoalFormEventSchema);
 
 const encodeCalendarDate = Schema.encodeSync(CalendarDateFromIsoString);
 
@@ -136,9 +142,10 @@ const pollWhilePending = (record: PlanRecord) =>
 export const goalFromForm = (form: GoalFormValues) =>
   decodeGoal({
     daysPerWeek: Number(form.daysPerWeek),
-    event: form.event,
     notes: form.notes,
+    sports: [goalFormEvents[form.event].sport],
     startsOn: form.startsOn,
+    title: goalFormEvents[form.event].title,
     weeks: Number(form.weeks),
   });
 
@@ -206,8 +213,7 @@ export const update = (model: CoachModel, message: CoachMessage): Return =>
           model: {
             ...model,
             submission: Submission.Refused({
-              message:
-                "Check the goal: 1 to 24 weeks, 2 to 7 days a week, and a real start date.",
+              message: `Check the goal: 1 to ${MAX_GOAL_WEEKS} weeks, 2 to 7 days a week, and a real start date.`,
             }),
           },
         }),

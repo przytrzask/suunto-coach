@@ -1,6 +1,5 @@
 import { DatePicker, Dialog, Listbox, RadioGroup } from "@foldkit/ui";
 import {
-  GoalEventSchema,
   IsoDateSchema,
   PlanIdSchema,
   PlanRecordSchema,
@@ -34,9 +33,32 @@ export const CoachFlags = Schema.Struct({
 
 export type CoachPageFlags = typeof CoachFlags.Type;
 
+export const GoalFormEventSchema = Schema.Literals([
+  "5k",
+  "10k",
+  "half-marathon",
+  "marathon",
+  "trail-race",
+  "general-fitness",
+]);
+
+export type GoalFormEvent = typeof GoalFormEventSchema.Type;
+
+export const goalFormEvents: Record<
+  GoalFormEvent,
+  { readonly sport: "run" | "trail-run"; readonly title: string }
+> = {
+  "10k": { sport: "run", title: "10 km" },
+  "5k": { sport: "run", title: "5 km" },
+  "general-fitness": { sport: "run", title: "General fitness" },
+  "half-marathon": { sport: "run", title: "Half marathon" },
+  marathon: { sport: "run", title: "Marathon" },
+  "trail-race": { sport: "trail-run", title: "Trail race" },
+};
+
 export const GoalForm = Schema.Struct({
   daysPerWeek: Schema.String,
-  event: GoalEventSchema,
+  event: GoalFormEventSchema,
   notes: Schema.String,
   startsOn: Schema.String,
   weeks: Schema.String,
