@@ -66,10 +66,21 @@ const connectRoute = Layer.unwrap(
   Effect.gen(function* makeConnectRoute() {
     const { connected } = yield* DevSuunto;
 
-    return HttpRouter.add(
-      "GET",
-      "/suunto/connect",
-      Ref.set(connected, true).pipe(Effect.as(HttpServerResponse.redirect("/")))
+    return Layer.mergeAll(
+      HttpRouter.add(
+        "GET",
+        "/suunto/connect",
+        Ref.set(connected, true).pipe(
+          Effect.as(HttpServerResponse.redirect("/?suunto=connected"))
+        )
+      ),
+      HttpRouter.add(
+        "POST",
+        "/suunto/disconnect",
+        Ref.set(connected, false).pipe(
+          Effect.as(HttpServerResponse.redirect("/?suunto=disconnected"))
+        )
+      )
     );
   })
 );

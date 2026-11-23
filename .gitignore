@@ -38,3 +38,6 @@ apps/site/src/.bundled-content.*/
 
 # Local snapshots of real athlete data (pnpm suunto:snapshot); never commit
 .dev-data/
+
+# e2e run outputs
+.e2e/
