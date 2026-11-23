@@ -1,3 +1,4 @@
+import { Dialog } from "@foldkit/ui";
 import {
   GoalEventSchema,
   IsoDateSchema,
@@ -49,9 +50,14 @@ export const Submission = defineTaggedUnion({
   Submitting: {},
 });
 
+export const DISCONNECT_DIALOG_ID = "disconnect-suunto";
+
+export const DISCONNECT_URL = "/suunto/disconnect";
+
 export const Model = Schema.Struct({
   connectUrl: Schema.String,
   connection: Connection,
+  disconnectDialog: Dialog.Model,
   form: GoalForm,
   plans: Schema.Array(PlanRecordSchema),
   selected: Schema.Option(PlanIdSchema),
@@ -64,6 +70,7 @@ export type CoachModel = typeof Model.Type;
 export const initialModel = (flags: CoachPageFlags): CoachModel => ({
   connectUrl: flags.connectUrl,
   connection: Connection.Checking(),
+  disconnectDialog: Dialog.init({ id: DISCONNECT_DIALOG_ID }),
   form: {
     daysPerWeek: "4",
     event: "half-marathon",

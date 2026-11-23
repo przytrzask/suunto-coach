@@ -1,7 +1,8 @@
+import { Dialog } from "@foldkit/ui";
 import type { PlanRecord } from "@rat-stack/core/contracts";
 import { PlanStatusSchema } from "@rat-stack/core/contracts";
 import { Option } from "effect";
-import type { Update } from "foldkit";
+import { Update } from "foldkit";
 import type { ApplicationInit } from "foldkit/runtime";
 
 import type { CoachClient } from "./coach-client.js";
@@ -18,6 +19,35 @@ import type { CoachModel, CoachPageFlags, GoalFormValues } from "./model.js";
 import { Connection, Submission, initialModel } from "./model.js";
 
 type Return = Update.Return<CoachModel, CoachMessage, CoachClient>;
+
+const foldDisconnectDialogOutMessage = Dialog.OutMessage.match<
+  Update.Step<CoachModel, CoachMessage>
+>({
+  Closed: () => (model) => ({ model }),
+  Opened: () => (model) => ({ model }),
+});
+
+const disconnectDialogLens = {
+  read: (model: CoachModel) => Option.some(model.disconnectDialog),
+  toParentMessage: (message: Dialog.Message) =>
+    Message.GotDisconnectDialogMessage({ message }),
+  write: (model: CoachModel, disconnectDialog: Dialog.Model) => ({
+    ...model,
+    disconnectDialog,
+  }),
+};
+
+const foldDisconnectDialog = Update.foldChild({
+  ...disconnectDialogLens,
+  foldOutMessage: foldDisconnectDialogOutMessage,
+  update: Dialog.update,
+});
+
+const openDisconnectDialog = Update.foldChildStep({
+  ...disconnectDialogLens,
+  foldOutMessage: foldDisconnectDialogOutMessage,
+  update: Dialog.open,
+});
 
 const withForm = (
   model: CoachModel,
@@ -55,6 +85,7 @@ export const update = (model: CoachModel, message: CoachMessage): Return =>
     ChangedNotes: ({ value }) => withForm(model, { notes: value }),
     ChangedStartsOn: ({ value }) => withForm(model, { startsOn: value }),
     ChangedWeeks: ({ value }) => withForm(model, { weeks: value }),
+    ClickedDisconnect: () => openDisconnectDialog(model),
     ClickedPlan: ({ planId }) => ({
       model: { ...model, selected: Option.some(planId) },
     }),
@@ -66,6 +97,8 @@ export const update = (model: CoachModel, message: CoachMessage): Return =>
     FailedStatus: () => ({
       model: { ...model, connection: Connection.Unreachable() },
     }),
+    GotDisconnectDialogMessage: ({ message: dialogMessage }) =>
+      foldDisconnectDialog(model, dialogMessage),
     LoadedPlans: ({ plans }) => ({
       commands: plans.flatMap(pollWhilePending),
       model: {

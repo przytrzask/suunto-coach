@@ -1,3 +1,4 @@
+import { Dialog } from "@foldkit/ui";
 import type { PlanRecord, TrainingGoal } from "@rat-stack/core/contracts";
 import {
   AthleteIdSchema,
@@ -9,14 +10,18 @@ import {
 import { Option, Schema } from "effect";
 import {
   Command,
+  Mount,
+  click,
   expect,
   given,
   label,
   role,
   scene,
+  selector,
   submit,
   text,
   type,
+  within,
 } from "foldkit/scene";
 import { describe, test } from "vitest";
 
@@ -98,6 +103,24 @@ describe("coach page", () => {
       }),
       expect(role("status")).toContainText("sign-in expired"),
       expect(role("link", { name: "Connect Suunto" })).toExist()
+    );
+  });
+
+  test("asks before disconnecting Suunto and posts the disconnect", () => {
+    scene(
+      { update, view },
+      given(connected),
+      click(role("button", { name: "Disconnect" })),
+      Command.resolve(Dialog.ShowDialog, Dialog.Message.SucceededShowDialog()),
+      Mount.resolve(
+        Dialog.AcquireResources,
+        Dialog.Message.SucceededAcquireResources()
+      ),
+      expect(role("heading", { name: "Disconnect Suunto?" })).toExist(),
+      expect(within(role("dialog"), selector("form"))).toHaveAttr(
+        "action",
+        "/suunto/disconnect"
+      )
     );
   });
 

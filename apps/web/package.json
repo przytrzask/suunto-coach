@@ -20,6 +20,7 @@
   "dependencies": {
     "@alchemy.run/cloudflare": "2.0.0-beta.85",
     "@effect/platform-browser": "4.1.2",
+    "@foldkit/ui": "0.170.0",
     "@rat-stack/api": "workspace:*",
     "@rat-stack/capability": "workspace:*",
     "@rat-stack/core": "workspace:*",
@@ -33,8 +34,10 @@
     "@foldkit/devtools": "0.170.0",
     "@foldkit/vite-plugin": "0.29.0",
     "@rat-stack/coach-anthropic": "workspace:*",
+    "@tailwindcss/vite": "4.3.5",
     "@types/node": "24.19.2",
     "jsdom": "30.1.3",
+    "tailwindcss": "4.3.5",
     "typescript": "7.0.2",
     "vite": "8.3.4",
     "vitest": "5.0.5"

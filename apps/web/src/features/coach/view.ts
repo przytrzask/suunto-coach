@@ -1,3 +1,4 @@
+import { Dialog } from "@foldkit/ui";
 import type { PlanRecord, PlanWeek } from "@rat-stack/core/contracts";
 import { GoalEventSchema, PlanStatusSchema } from "@rat-stack/core/contracts";
 import { Array, Option, Schema } from "effect";
@@ -6,13 +7,18 @@ import type { Document, Html, HtmlBuilder } from "foldkit/html";
 import { Message } from "../../client/coach/message.js";
 import type { CoachMessage } from "../../client/coach/message.js";
 import type { CoachModel } from "../../client/coach/model.js";
-import { Connection, Submission } from "../../client/coach/model.js";
+import {
+  Connection,
+  DISCONNECT_URL,
+  Submission,
+} from "../../client/coach/model.js";
 import {
   dayNames,
   eventLabels,
   failureText,
   suuntoNoticeText,
 } from "./copy.js";
+import * as styles from "./styles.js";
 
 const isGoalEvent = Schema.is(GoalEventSchema);
 
@@ -21,26 +27,118 @@ const field = (
   id: string,
   label: string,
   control: Html
-) => h.div([h.Class("field")], [h.label([h.For(id)], [label]), control]);
+) =>
+  h.div(
+    [h.Class(styles.field)],
+    [h.label([h.For(id), h.Class(styles.label)], [label]), control]
+  );
 
 const connectionView = (model: CoachModel, h: HtmlBuilder<CoachMessage>) =>
   Connection.match(model.connection, {
     Checking: () =>
-      h.p([h.Class("banner")], ["Checking your Suunto connection…"]),
-    Connected: () => h.p([h.Class("banner ok")], ["Suunto connected."]),
+      h.p(
+        [h.Class(styles.banner.neutral)],
+        ["Checking your Suunto connection…"]
+      ),
+    Connected: () =>
+      h.div(
+        [h.Class(styles.bannerRow)],
+        [
+          h.span([], ["Suunto connected."]),
+          h.button(
+            [
+              h.Type("button"),
+              h.Class(styles.button.secondary),
+              h.OnClick(Message.ClickedDisconnect()),
+            ],
+            ["Disconnect"]
+          ),
+        ]
+      ),
     Disconnected: () =>
       h.p(
-        [h.Class("banner warn")],
+        [h.Class(styles.banner.warn)],
         [
           "Suunto is not connected yet. ",
-          h.a([h.Href(model.connectUrl)], ["Connect Suunto"]),
+          h.a(
+            [h.Href(model.connectUrl), h.Class(styles.link)],
+            ["Connect Suunto"]
+          ),
         ]
       ),
     Unreachable: () =>
       h.p(
-        [h.Class("banner warn")],
+        [h.Class(styles.banner.warn)],
         ["The coach server is unreachable. Reload the page to retry."]
       ),
+  });
+
+const disconnectDialogView = (
+  model: CoachModel,
+  h: HtmlBuilder<CoachMessage>
+) =>
+  h.submodel({
+    model: model.disconnectDialog,
+    slotId: model.disconnectDialog.id,
+    toParentMessage: (message: Dialog.Message) =>
+      Message.GotDisconnectDialogMessage({ message }),
+    view: Dialog.view,
+    viewInputs: {
+      hasDescription: true,
+      toView: ({
+        backdrop,
+        closeButton,
+        description,
+        dialog,
+        isVisible,
+        panel,
+        title,
+      }: Dialog.RenderInfo) =>
+        h.dialog(
+          [...dialog, h.Class(styles.dialog)],
+          isVisible
+            ? [
+                h.div([...backdrop, h.Class(styles.backdrop)]),
+                h.div(
+                  [...panel, h.Class(styles.panel)],
+                  [
+                    h.h2(
+                      [...title, h.Class(styles.dialogTitle)],
+                      ["Disconnect Suunto?"]
+                    ),
+                    h.p(
+                      [...description, h.Class(styles.dialogDescription)],
+                      [
+                        "The coach forgets your Suunto sign-in and asks Suunto to revoke it. You can connect again at any time.",
+                      ]
+                    ),
+                    h.form(
+                      [
+                        h.Method("post"),
+                        h.Action(DISCONNECT_URL),
+                        h.Class(styles.dialogActions),
+                      ],
+                      [
+                        h.button(
+                          [
+                            ...closeButton,
+                            h.Type("button"),
+                            h.Class(styles.button.secondary),
+                          ],
+                          ["Cancel"]
+                        ),
+                        h.button(
+                          [h.Type("submit"), h.Class(styles.button.danger)],
+                          ["Disconnect"]
+                        ),
+                      ]
+                    ),
+                  ]
+                ),
+              ]
+            : []
+        ),
+    },
   });
 
 const noticeView = (model: CoachModel, h: HtmlBuilder<CoachMessage>) =>
@@ -51,8 +149,8 @@ const noticeView = (model: CoachModel, h: HtmlBuilder<CoachMessage>) =>
         [
           h.Class(
             notice === "connected" || notice === "disconnected"
-              ? "banner ok"
-              : "banner warn"
+              ? styles.banner.ok
+              : styles.banner.warn
           ),
           h.Role("status"),
         ],
@@ -72,7 +170,7 @@ const statusLabel = (plan: PlanRecord) =>
 
 const formView = (model: CoachModel, h: HtmlBuilder<CoachMessage>) =>
   h.form(
-    [h.Class("goal"), h.OnSubmit(Message.SubmittedGoal())],
+    [h.Class(styles.form), h.OnSubmit(Message.SubmittedGoal())],
     [
       field(
         h,
@@ -81,6 +179,7 @@ const formView = (model: CoachModel, h: HtmlBuilder<CoachMessage>) =>
         h.select(
           [
             h.Id("event"),
+            h.Class(styles.control),
             h.Value(model.form.event),
             h.OnChange((value) =>
               isGoalEvent(value)
@@ -102,6 +201,7 @@ const formView = (model: CoachModel, h: HtmlBuilder<CoachMessage>) =>
         "First week starts",
         h.input([
           h.Id("startsOn"),
+          h.Class(styles.control),
           h.Type("date"),
           h.Value(model.form.startsOn),
           h.OnInput((value) => Message.ChangedStartsOn({ value })),
@@ -113,6 +213,7 @@ const formView = (model: CoachModel, h: HtmlBuilder<CoachMessage>) =>
         "Weeks",
         h.input([
           h.Id("weeks"),
+          h.Class(styles.control),
           h.Type("number"),
           h.Min("1"),
           h.Max("24"),
@@ -126,6 +227,7 @@ const formView = (model: CoachModel, h: HtmlBuilder<CoachMessage>) =>
         "Training days per week",
         h.input([
           h.Id("daysPerWeek"),
+          h.Class(styles.control),
           h.Type("number"),
           h.Min("2"),
           h.Max("7"),
@@ -139,6 +241,7 @@ const formView = (model: CoachModel, h: HtmlBuilder<CoachMessage>) =>
         "Anything the coach should know",
         h.textarea([
           h.Id("notes"),
+          h.Class(styles.control),
           h.Value(model.form.notes),
           h.OnInput((value) => Message.ChangedNotes({ value })),
         ])
@@ -146,6 +249,7 @@ const formView = (model: CoachModel, h: HtmlBuilder<CoachMessage>) =>
       h.button(
         [
           h.Type("submit"),
+          h.Class(styles.button.primary),
           h.Disabled(
             submitting(model) || !Connection.guards.Connected(model.connection)
           ),
@@ -155,7 +259,7 @@ const formView = (model: CoachModel, h: HtmlBuilder<CoachMessage>) =>
       Submission.match(model.submission, {
         Idle: () => h.empty,
         Refused: ({ message }) =>
-          h.p([h.Class("refusal"), h.Role("alert")], [message]),
+          h.p([h.Class(styles.refusal), h.Role("alert")], [message]),
         Submitting: () => h.empty,
       }),
     ]
@@ -163,11 +267,11 @@ const formView = (model: CoachModel, h: HtmlBuilder<CoachMessage>) =>
 
 const weekView = (h: HtmlBuilder<CoachMessage>, week: PlanWeek) =>
   h.section(
-    [h.Class("week")],
+    [h.Class(styles.week)],
     [
-      h.h3([], [`Week ${week.week}: ${week.focus}`]),
+      h.h3([h.Class(styles.weekHeading)], [`Week ${week.week}: ${week.focus}`]),
       h.ul(
-        [],
+        [h.Class(styles.sessionList)],
         week.sessions.map((session) =>
           h.li(
             [],
@@ -202,7 +306,7 @@ const planView = (record: PlanRecord, h: HtmlBuilder<CoachMessage>) =>
       h.div(
         [],
         [
-          h.p([h.Class("rationale")], [draft.rationale]),
+          h.p([h.Class(styles.rationale)], [draft.rationale]),
           ...draft.weeks.map((week) => weekView(h, week)),
         ]
       ),
@@ -214,13 +318,13 @@ const plansView = (model: CoachModel, h: HtmlBuilder<CoachMessage>) => {
   );
 
   return h.section(
-    [h.Class("plans")],
+    [],
     [
-      h.h2([], ["Your plans"]),
+      h.h2([h.Class(styles.subheading)], ["Your plans"]),
       model.plans.length === 0
         ? h.p([], ["No plans yet."])
         : h.ul(
-            [h.Class("plan-list")],
+            [h.Class(styles.planList)],
             model.plans.map((plan) =>
               h.keyed("li")(
                 plan.id,
@@ -231,8 +335,8 @@ const plansView = (model: CoachModel, h: HtmlBuilder<CoachMessage>) => {
                       h.Type("button"),
                       h.Class(
                         Option.contains(model.selected, plan.id)
-                          ? "selected"
-                          : ""
+                          ? styles.planButton.selected
+                          : styles.planButton.idle
                       ),
                       h.OnClick(Message.ClickedPlan({ planId: plan.id })),
                     ],
@@ -257,13 +361,14 @@ export const view = (
   h: HtmlBuilder<CoachMessage>
 ): Document => ({
   body: h.main(
-    [h.Class("coach")],
+    [h.Class(styles.page)],
     [
-      h.h1([], ["Suunto Coach"]),
+      h.h1([h.Class(styles.heading)], ["Suunto Coach"]),
       noticeView(model, h),
       connectionView(model, h),
       formView(model, h),
       plansView(model, h),
+      disconnectDialogView(model, h),
     ]
   ),
   title: "Suunto Coach",

@@ -1,3 +1,4 @@
+import { Dialog } from "@foldkit/ui";
 import {
   GoalEventSchema,
   PlanIdSchema,
@@ -12,10 +13,12 @@ export const Message = defineMessageUnion({
   ChangedNotes: { value: Schema.String },
   ChangedStartsOn: { value: Schema.String },
   ChangedWeeks: { value: Schema.String },
+  ClickedDisconnect: {},
   ClickedPlan: { planId: PlanIdSchema },
   FailedPlans: {},
   FailedPoll: { planId: PlanIdSchema },
   FailedStatus: {},
+  GotDisconnectDialogMessage: { message: Dialog.Message },
   LoadedPlans: { plans: Schema.Array(PlanRecordSchema) },
   LoadedStatus: { connected: Schema.Boolean },
   PolledPlan: { record: PlanRecordSchema },

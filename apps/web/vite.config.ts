@@ -1,6 +1,7 @@
 import { Buffer } from "node:buffer";
 
 import { foldkit } from "@foldkit/vite-plugin";
+import tailwindcss from "@tailwindcss/vite";
 import { Predicate, Schema } from "effect";
 import { defineConfig } from "vite";
 
@@ -14,6 +15,7 @@ export default defineConfig({
     exclude: ["@foldkit/devtools", "foldkit/devtools-host"],
   },
   plugins: [
+    tailwindcss(),
     foldkit({
       ssr: {
         build: true,
