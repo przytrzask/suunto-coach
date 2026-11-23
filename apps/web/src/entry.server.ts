@@ -1,11 +1,11 @@
-import { DateTime, Effect } from "effect";
+import { DateTime, Effect, Schema } from "effect";
 import {
   Rendered,
   Responded,
   renderToString,
 } from "foldkit/experimental/server";
 
-import { CoachFlags } from "./client/coach/model.js";
+import { CoachFlags, SuuntoNoticeSchema } from "./client/coach/model.js";
 import { init } from "./client/coach/update.js";
 import { view } from "./features/coach/view.js";
 import { WebsiteBindings } from "./server/website-bindings.js";
@@ -25,7 +25,7 @@ const isBackendPath = (pathname: string) =>
 
 export const renderCoachPage = Effect.fn("coach.renderPage")(
   function* renderCoachPage(request: Request) {
-    const { pathname } = new URL(request.url);
+    const { pathname, searchParams } = new URL(request.url);
 
     if (isBackendPath(pathname)) {
       const bindings = yield* WebsiteBindings;
@@ -50,7 +50,15 @@ export const renderCoachPage = Effect.fn("coach.renderPage")(
 
     const application = yield* renderToString(
       { Flags: CoachFlags, init, view },
-      { flags: { connectUrl: SUUNTO_CONNECT_PATH, today } }
+      {
+        flags: {
+          connectUrl: SUUNTO_CONNECT_PATH,
+          suuntoNotice: Schema.decodeUnknownOption(SuuntoNoticeSchema)(
+            searchParams.get("suunto")
+          ),
+          today,
+        },
+      }
     );
 
     return Rendered(application, {

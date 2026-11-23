@@ -29,6 +29,11 @@ export default class RpcBackend extends Cloudflare.Workers.RpcWorker<RpcBackend>
   "RpcBackend",
   {
     main: import.meta.url,
+    observability: {
+      enabled: true,
+      issues: { enabled: true },
+      logs: { enabled: true, invocationLogs: true },
+    },
     schema: rpcProjection.group,
     workersDev: false,
   },

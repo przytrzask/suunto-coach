@@ -7,7 +7,7 @@ import {
   suuntoLayer,
 } from "@rat-stack/suunto";
 import { ISSUER, MCP_URL, makeFakeSuunto } from "@rat-stack/suunto/testing";
-import { Effect, Layer, Redacted, Schema } from "effect";
+import { Effect, Layer, Logger, Redacted, Schema } from "effect";
 import * as Aead from "effect/crypto/Aead";
 import * as Digest from "effect/crypto/Digest";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -15,6 +15,7 @@ import * as Base64Url from "effect/encoding/Base64Url";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
+import { TestClock } from "effect/testing";
 
 import type { BackendServices } from "../src/backend.js";
 import { ATHLETE_COOKIE, handleBackend } from "../src/backend.js";
@@ -122,6 +123,40 @@ describe("backend Suunto routes", () => {
         expect(callback.headers.get("location")).toBe("/?suunto=connected");
         expect(callback.headers.get("set-cookie")).toBeNull();
         expect(yield* connected(athlete ?? "")).toBe(true);
+      })
+  );
+
+  it.effect(
+    "logs why a sign-in failed without logging the code, state, or athlete id",
+    () =>
+      Effect.gen(function* logsFailure() {
+        const { fake, send } = yield* harness;
+        const lines: string[] = [];
+
+        const capture = Logger.formatJson.pipe(
+          Logger.map((line) => lines.push(line))
+        );
+
+        const start = yield* send("/suunto/connect");
+        const athlete = athleteCookie(start) ?? "";
+        const grant = yield* fake.approve(start.headers.get("location") ?? "");
+
+        yield* TestClock.adjust("11 minutes");
+
+        const callback = yield* send(
+          `/suunto/callback?${new URLSearchParams({ ...grant }).toString()}`,
+          athlete
+        ).pipe(Effect.provide(Logger.layer([capture])));
+
+        const logged = lines.join("\n");
+
+        expect(callback.headers.get("location")).toBe("/?suunto=expired");
+        expect(logged).toContain("Suunto sign-in could not finish");
+        expect(logged).toContain('"reason":"expired"');
+        expect(logged).toContain('"path":"/suunto/callback"');
+        expect(logged).not.toContain(grant.code);
+        expect(logged).not.toContain(grant.state);
+        expect(logged).not.toContain(athlete);
       })
   );
 

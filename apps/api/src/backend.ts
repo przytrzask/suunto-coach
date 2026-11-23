@@ -1,6 +1,7 @@
 import { toRpc } from "@rat-stack/capability/rpc";
 import type {
   Coach,
+  SuuntoConnectionFailed,
   PlanRuns,
   PlanStore,
   SuuntoLink,
@@ -18,7 +19,8 @@ import {
   completeSuuntoConnectionContract,
 } from "@rat-stack/core/contracts";
 import type { AthleteId } from "@rat-stack/core/contracts";
-import { Context, Effect, Layer, Option, Schema } from "effect";
+import { Context, Effect, Inspectable, Layer, Option, Schema } from "effect";
+import * as Digest from "effect/crypto/Digest";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
@@ -60,6 +62,13 @@ const resolveAthlete = Effect.gen(function* resolveAthlete() {
   return { athlete, minted: true };
 });
 
+const ATHLETE_REFERENCE_CHARACTERS = 12;
+
+const athleteReference = (athlete: AthleteId) =>
+  Digest.Digest.use((digest) =>
+    digest.digestHex(Digest.sha256, new TextEncoder().encode(athlete))
+  ).pipe(Effect.map((hex) => hex.slice(0, ATHLETE_REFERENCE_CHARACTERS)));
+
 const isLocalHost = (url: URL) =>
   url.hostname === "localhost" ||
   url.hostname === "127.0.0.1" ||
@@ -86,6 +95,15 @@ const homeWith = (outcome: string) =>
     headers: { "cache-control": "no-store" },
   });
 
+const failed = (message: string, failure: SuuntoConnectionFailed) =>
+  Effect.logError(message).pipe(
+    Effect.annotateLogs({
+      cause: Inspectable.toStringUnknown(failure.cause),
+      reason: failure.reason,
+    }),
+    Effect.as(homeWith(failure.reason))
+  );
+
 const connect = (callbackUrl: string) =>
   connectSuunto.handler({ callbackUrl }).pipe(
     Effect.map(({ authorizeUrl }) =>
@@ -93,14 +111,25 @@ const connect = (callbackUrl: string) =>
         headers: { "cache-control": "no-store" },
       })
     ),
+    Effect.tap(() => Effect.logInfo("Suunto sign-in started")),
     Effect.catchTag("SuuntoConnectionFailed", (failure) =>
-      Effect.succeed(homeWith(failure.reason))
+      failed("Suunto sign-in could not start", failure)
     )
   );
 
 const complete = (query: URLSearchParams) => {
-  if (query.get("error") === "access_denied") {
-    return Effect.succeed(homeWith("denied"));
+  const suuntoError = query.get("error");
+
+  if (suuntoError !== null) {
+    return Effect.logWarning("Suunto returned the athlete with an error").pipe(
+      Effect.annotateLogs({
+        error: suuntoError,
+        errorDescription: query.get("error_description") ?? "",
+      }),
+      Effect.as(
+        homeWith(suuntoError === "access_denied" ? "denied" : "rejected")
+      )
+    );
   }
 
   return Schema.decodeUnknownEffect(completeSuuntoConnectionContract.input)({
@@ -108,24 +137,30 @@ const complete = (query: URLSearchParams) => {
     state: query.get("state") ?? undefined,
   }).pipe(
     Effect.flatMap(completeSuuntoConnection.handler),
+    Effect.tap(() => Effect.logInfo("Suunto connected")),
     Effect.as(homeWith("connected")),
     Effect.catchTags({
-      SchemaError: () => Effect.succeed(homeWith("rejected")),
+      SchemaError: () =>
+        Effect.logWarning(
+          "Suunto callback arrived without a usable code and state"
+        ).pipe(Effect.as(homeWith("rejected"))),
       SuuntoConnectionFailed: (failure) =>
-        Effect.succeed(homeWith(failure.reason)),
+        failed("Suunto sign-in could not finish", failure),
     })
   );
 };
 
 const disconnect = disconnectSuunto.handler({}).pipe(
+  Effect.tap(() => Effect.logInfo("Suunto disconnected")),
   Effect.as(homeWith("disconnected")),
   Effect.catchTag("SuuntoConnectionFailed", (failure) =>
-    Effect.succeed(homeWith(failure.reason))
+    failed("Suunto disconnect failed", failure)
   )
 );
 
 export type BackendServices =
   | Coach
+  | Digest.Digest
   | PlanRuns
   | PlanStore
   | SecureRandom.SecureRandom
@@ -190,8 +225,27 @@ export const handleBackend = (services: Context.Context<BackendServices>) =>
 
     const withAthlete = Context.add(services, CurrentAthlete, athlete);
 
+    const athleteRef = yield* athleteReference(athlete).pipe(
+      Effect.provide(services)
+    );
+
     const response = yield* route(request, url, withAthlete).pipe(
-      Effect.provide(withAthlete)
+      Effect.provide(withAthlete),
+      Effect.catchCause((cause) =>
+        Effect.logError("Backend request crashed", cause).pipe(
+          Effect.as(
+            HttpServerResponse.text(
+              "Something went wrong. Try again; if it repeats, tell us the time it happened.",
+              { status: 500 }
+            )
+          )
+        )
+      ),
+      Effect.annotateLogs({
+        athlete: athleteRef,
+        method: request.method,
+        path: url.pathname,
+      })
     );
 
     return remember(

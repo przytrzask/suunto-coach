@@ -30,7 +30,11 @@ import { view } from "../src/features/coach/view.js";
 const { Failed, Pending, Ready } = PlanStatusSchema.cases;
 
 const connected: CoachModel = {
-  ...initialModel({ connectUrl: "/suunto/connect", today: "2026-11-09" }),
+  ...initialModel({
+    connectUrl: "/suunto/connect",
+    suuntoNotice: Option.none(),
+    today: "2026-11-09",
+  }),
   connection: Connection.Connected(),
 };
 
@@ -81,6 +85,19 @@ describe("coach page", () => {
       given({ ...connected, connection: Connection.Disconnected() }),
       expect(role("link", { name: "Connect Suunto" })).toExist(),
       expect(role("button", { name: "Create plan" })).toBeDisabled()
+    );
+  });
+
+  test("tells the athlete why a Suunto sign-in did not connect", () => {
+    scene(
+      { update, view },
+      given({
+        ...connected,
+        connection: Connection.Disconnected(),
+        suuntoNotice: Option.some("expired"),
+      }),
+      expect(role("status")).toContainText("sign-in expired"),
+      expect(role("link", { name: "Connect Suunto" })).toExist()
     );
   });
 

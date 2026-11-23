@@ -28,7 +28,20 @@ export const TokenResponseSchema = Schema.Struct({
 
 export type TokenResponse = typeof TokenResponseSchema.Type;
 
-const OAuthErrorSchema = Schema.Struct({ error: Schema.String });
+const OAuthErrorSchema = Schema.Struct({
+  error: Schema.String,
+  error_description: Schema.optionalKey(Schema.String),
+});
+
+const bodyKeys = (body: Schema.Json) =>
+  Schema.decodeUnknownOption(Schema.Record(Schema.String, Schema.Json))(
+    body
+  ).pipe(
+    Option.match({
+      onNone: () => "a non-object body",
+      onSome: (fields) => `fields ${Object.keys(fields).toSorted().join(", ")}`,
+    })
+  );
 
 const failWith =
   (reason: SuuntoConnectionFailure) =>
@@ -58,21 +71,35 @@ const reasonForStatus = (
 const readJson = Effect.fn("SuuntoOAuth.readJson")(function* readJson<
   S extends Schema.Top & { readonly DecodingServices: never },
 >(schema: S, response: HttpClientResponse.HttpClientResponse) {
+  const where = `${response.request.method} ${response.request.url}`;
+
   const body = yield* response.json.pipe(
-    Effect.mapError(failWith("unavailable"))
+    Effect.mapError(() =>
+      failWith("unavailable")(
+        `${where} answered ${response.status} with a body that is not JSON`
+      )
+    )
   );
 
   if (response.status < 200 || response.status >= 300) {
     const oauthError = Schema.decodeUnknownOption(OAuthErrorSchema)(body);
 
     return yield* new SuuntoConnectionFailed({
-      cause: { body, status: response.status },
+      cause: {
+        oauthError: Option.getOrNull(oauthError),
+        request: where,
+        status: response.status,
+      },
       reason: reasonForStatus(response.status, oauthError),
     });
   }
 
   return yield* Schema.decodeUnknownEffect(schema)(body).pipe(
-    Effect.mapError(failWith("rejected"))
+    Effect.mapError(() =>
+      failWith("rejected")(
+        `${where} answered ${response.status} with ${bodyKeys(body)}, which does not match the expected response`
+      )
+    )
   );
 });
 

@@ -10,6 +10,11 @@ export class Website extends Cloudflare.Website.Foldkit<Website>()(
       runWorkerFirst: ["/rpc", "/rpc/*", "/suunto/*"],
     },
     env: { BACKEND: RpcBackend },
+    observability: {
+      enabled: true,
+      issues: { enabled: true },
+      logs: { enabled: true, invocationLogs: true },
+    },
     rootDir: "../web",
     workersDev: true,
   } satisfies Cloudflare.Website.FoldkitProps)

@@ -11,6 +11,8 @@ export const MCP_PROTOCOL_VERSION = "2025-06-18";
 
 const SESSION_HEADER = "mcp-session-id";
 
+const ERROR_BODY_CHARACTERS = 300;
+
 const JsonRpcResponseSchema = Schema.Struct({
   error: Schema.optionalKey(
     Schema.Struct({ code: Schema.Finite, message: Schema.String })
@@ -104,7 +106,10 @@ export const mcpClient = Effect.gen(function* makeMcpClient() {
     const body = yield* response.text.pipe(Effect.mapError(failed));
 
     if (response.status < 200 || response.status >= 300) {
-      return yield* failed({ body, status: response.status });
+      return yield* failed({
+        body: body.slice(0, ERROR_BODY_CHARACTERS),
+        status: response.status,
+      });
     }
 
     const replies: JsonRpcResponse[] = [];
@@ -115,7 +120,11 @@ export const mcpClient = Effect.gen(function* makeMcpClient() {
     )) {
       replies.push(
         yield* Schema.decodeEffect(JsonRpcResponseText)(payload).pipe(
-          Effect.mapError(failed)
+          Effect.mapError(() =>
+            failed(
+              `answered ${response.status} with a payload that is not a JSON-RPC response`
+            )
+          )
         )
       );
     }
@@ -182,9 +191,10 @@ export const mcpClient = Effect.gen(function* makeMcpClient() {
         Effect.flatMap((result) =>
           Schema.decodeUnknownEffect(ToolListSchema)(result).pipe(
             Effect.mapError(
-              (cause) =>
+              () =>
                 new McpCallFailed({
-                  cause,
+                  cause:
+                    "tools/list result does not match the MCP tool list shape",
                   method: "tools/list",
                   unauthorized: false,
                 })

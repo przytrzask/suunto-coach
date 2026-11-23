@@ -7,7 +7,12 @@ import { Message } from "../../client/coach/message.js";
 import type { CoachMessage } from "../../client/coach/message.js";
 import type { CoachModel } from "../../client/coach/model.js";
 import { Connection, Submission } from "../../client/coach/model.js";
-import { dayNames, eventLabels, failureText } from "./copy.js";
+import {
+  dayNames,
+  eventLabels,
+  failureText,
+  suuntoNoticeText,
+} from "./copy.js";
 
 const isGoalEvent = Schema.is(GoalEventSchema);
 
@@ -35,6 +40,23 @@ const connectionView = (model: CoachModel, h: HtmlBuilder<CoachMessage>) =>
       h.p(
         [h.Class("banner warn")],
         ["The coach server is unreachable. Reload the page to retry."]
+      ),
+  });
+
+const noticeView = (model: CoachModel, h: HtmlBuilder<CoachMessage>) =>
+  Option.match(model.suuntoNotice, {
+    onNone: () => h.empty,
+    onSome: (notice) =>
+      h.p(
+        [
+          h.Class(
+            notice === "connected" || notice === "disconnected"
+              ? "banner ok"
+              : "banner warn"
+          ),
+          h.Role("status"),
+        ],
+        [suuntoNoticeText[notice]]
       ),
   });
 
@@ -238,6 +260,7 @@ export const view = (
     [h.Class("coach")],
     [
       h.h1([], ["Suunto Coach"]),
+      noticeView(model, h),
       connectionView(model, h),
       formView(model, h),
       plansView(model, h),

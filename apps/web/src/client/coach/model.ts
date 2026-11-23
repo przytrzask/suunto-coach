@@ -7,8 +7,20 @@ import {
 import { Option, Schema } from "effect";
 import { defineTaggedUnion } from "foldkit/schema";
 
+export const SuuntoNoticeSchema = Schema.Literals([
+  "connected",
+  "denied",
+  "disconnected",
+  "expired",
+  "rejected",
+  "unavailable",
+]);
+
+export type SuuntoNotice = typeof SuuntoNoticeSchema.Type;
+
 export const CoachFlags = Schema.Struct({
   connectUrl: Schema.String,
+  suuntoNotice: Schema.Option(SuuntoNoticeSchema),
   today: IsoDateSchema,
 });
 
@@ -44,6 +56,7 @@ export const Model = Schema.Struct({
   plans: Schema.Array(PlanRecordSchema),
   selected: Schema.Option(PlanIdSchema),
   submission: Submission,
+  suuntoNotice: Schema.Option(SuuntoNoticeSchema),
 });
 
 export type CoachModel = typeof Model.Type;
@@ -61,4 +74,5 @@ export const initialModel = (flags: CoachPageFlags): CoachModel => ({
   plans: [],
   selected: Option.none(),
   submission: Submission.Idle(),
+  suuntoNotice: flags.suuntoNotice,
 });

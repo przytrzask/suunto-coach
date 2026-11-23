@@ -7,6 +7,19 @@ import {
   PlanViolationSchema,
 } from "@rat-stack/core/contracts";
 
+import type { SuuntoNotice } from "../../client/coach/model.js";
+
+export const suuntoNoticeText: Record<SuuntoNotice, string> = {
+  connected: "Suunto is connected.",
+  denied: "The Suunto sign-in was cancelled, so nothing was connected.",
+  disconnected: "Suunto is disconnected.",
+  expired:
+    "The Suunto sign-in expired or was already used. Click Connect Suunto to start again.",
+  rejected:
+    "Suunto refused the connection. Try again; if it repeats, tell us the time it happened.",
+  unavailable: "Suunto could not be reached. Try again in a few minutes.",
+};
+
 export const eventLabels = {
   "10k": "10 km",
   "5k": "5 km",
