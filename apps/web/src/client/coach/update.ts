@@ -1,8 +1,9 @@
-import { Dialog } from "@foldkit/ui";
+import { DatePicker, Dialog, Listbox, RadioGroup } from "@foldkit/ui";
 import type { PlanRecord } from "@rat-stack/core/contracts";
-import { PlanStatusSchema } from "@rat-stack/core/contracts";
-import { Option } from "effect";
+import { GoalEventSchema, PlanStatusSchema } from "@rat-stack/core/contracts";
+import { Option, Schema } from "effect";
 import { Update } from "foldkit";
+import { CalendarDateFromIsoString } from "foldkit/calendar";
 import type { ApplicationInit } from "foldkit/runtime";
 
 import type { CoachClient } from "./coach-client.js";
@@ -13,6 +14,7 @@ import {
   RequestPlan,
   decodeGoal,
 } from "./command.js";
+import { DaysPicker, GoalPicker } from "./controls.js";
 import { Message } from "./message.js";
 import type { CoachMessage } from "./message.js";
 import type { CoachModel, CoachPageFlags, GoalFormValues } from "./model.js";
@@ -49,6 +51,68 @@ const openDisconnectDialog = Update.foldChildStep({
   update: Dialog.open,
 });
 
+const isGoalEvent = Schema.is(GoalEventSchema);
+
+const encodeCalendarDate = Schema.encodeSync(CalendarDateFromIsoString);
+
+const withFormStep =
+  (form: Partial<GoalFormValues>): Update.Step<CoachModel, CoachMessage> =>
+  (model) => ({ model: { ...model, form: { ...model.form, ...form } } });
+
+const foldGoalPicker = Update.foldChild({
+  foldOutMessage: Listbox.OutMessage.match<
+    Update.Step<CoachModel, CoachMessage>
+  >({
+    Selected: ({ value }) =>
+      isGoalEvent(value)
+        ? withFormStep({ event: value })
+        : (model) => ({ model }),
+  }),
+  read: (model: CoachModel) => Option.some(model.goalPicker),
+  toParentMessage: (message: Listbox.Message) =>
+    Message.GotGoalPickerMessage({ message }),
+  update: GoalPicker.update,
+  write: (model: CoachModel, goalPicker: Listbox.Model) => ({
+    ...model,
+    goalPicker,
+  }),
+});
+
+const foldDaysPicker = Update.foldChild({
+  foldOutMessage: RadioGroup.OutMessage.match<
+    Update.Step<CoachModel, CoachMessage>
+  >({
+    Selected: ({ value }) => withFormStep({ daysPerWeek: value }),
+  }),
+  read: (model: CoachModel) => Option.some(model.daysPicker),
+  toParentMessage: (message: RadioGroup.Message) =>
+    Message.GotDaysPickerMessage({ message }),
+  update: DaysPicker.update,
+  write: (model: CoachModel, daysPicker: RadioGroup.Model) => ({
+    ...model,
+    daysPicker,
+  }),
+});
+
+const foldStartsOnPicker = Update.foldChild({
+  foldOutMessage: DatePicker.OutMessage.match<
+    Update.Step<CoachModel, CoachMessage>
+  >({
+    ChangedViewMonth: () => (model) => ({ model }),
+    ClearedDate: () => (model) => ({ model }),
+    SelectedDate: ({ date }) =>
+      withFormStep({ startsOn: encodeCalendarDate(date) }),
+  }),
+  read: (model: CoachModel) => Option.some(model.startsOnPicker),
+  toParentMessage: (message: DatePicker.Message) =>
+    Message.GotStartsOnPickerMessage({ message }),
+  update: DatePicker.update,
+  write: (model: CoachModel, startsOnPicker: DatePicker.Model) => ({
+    ...model,
+    startsOnPicker,
+  }),
+});
+
 const withForm = (
   model: CoachModel,
   form: Partial<GoalFormValues>
@@ -80,10 +144,7 @@ export const goalFromForm = (form: GoalFormValues) =>
 
 export const update = (model: CoachModel, message: CoachMessage): Return =>
   Message.match<Return>(message, {
-    ChangedDaysPerWeek: ({ value }) => withForm(model, { daysPerWeek: value }),
-    ChangedEvent: ({ value }) => withForm(model, { event: value }),
     ChangedNotes: ({ value }) => withForm(model, { notes: value }),
-    ChangedStartsOn: ({ value }) => withForm(model, { startsOn: value }),
     ChangedWeeks: ({ value }) => withForm(model, { weeks: value }),
     ClickedDisconnect: () => openDisconnectDialog(model),
     ClickedPlan: ({ planId }) => ({
@@ -97,8 +158,14 @@ export const update = (model: CoachModel, message: CoachMessage): Return =>
     FailedStatus: () => ({
       model: { ...model, connection: Connection.Unreachable() },
     }),
+    GotDaysPickerMessage: ({ message: pickerMessage }) =>
+      foldDaysPicker(model, pickerMessage),
     GotDisconnectDialogMessage: ({ message: dialogMessage }) =>
       foldDisconnectDialog(model, dialogMessage),
+    GotGoalPickerMessage: ({ message: pickerMessage }) =>
+      foldGoalPicker(model, pickerMessage),
+    GotStartsOnPickerMessage: ({ message: pickerMessage }) =>
+      foldStartsOnPicker(model, pickerMessage),
     LoadedPlans: ({ plans }) => ({
       commands: plans.flatMap(pollWhilePending),
       model: {

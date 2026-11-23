@@ -1,4 +1,4 @@
-import { Dialog } from "@foldkit/ui";
+import { DatePicker, Dialog, Listbox, RadioGroup } from "@foldkit/ui";
 import {
   GoalEventSchema,
   IsoDateSchema,
@@ -6,7 +6,14 @@ import {
   PlanRecordSchema,
 } from "@rat-stack/core/contracts";
 import { Option, Schema } from "effect";
+import { CalendarDateFromIsoString } from "foldkit/calendar";
 import { defineTaggedUnion } from "foldkit/schema";
+
+import {
+  DAYS_PICKER_ID,
+  GOAL_PICKER_ID,
+  STARTS_ON_PICKER_ID,
+} from "./controls.js";
 
 export const SuuntoNoticeSchema = Schema.Literals([
   "connected",
@@ -57,29 +64,46 @@ export const DISCONNECT_URL = "/suunto/disconnect";
 export const Model = Schema.Struct({
   connectUrl: Schema.String,
   connection: Connection,
+  daysPicker: RadioGroup.Model,
   disconnectDialog: Dialog.Model,
   form: GoalForm,
+  goalPicker: Listbox.Model,
   plans: Schema.Array(PlanRecordSchema),
   selected: Schema.Option(PlanIdSchema),
+  startsOnPicker: DatePicker.Model,
   submission: Submission,
   suuntoNotice: Schema.Option(SuuntoNoticeSchema),
 });
 
 export type CoachModel = typeof Model.Type;
 
-export const initialModel = (flags: CoachPageFlags): CoachModel => ({
-  connectUrl: flags.connectUrl,
-  connection: Connection.Checking(),
-  disconnectDialog: Dialog.init({ id: DISCONNECT_DIALOG_ID }),
-  form: {
-    daysPerWeek: "4",
-    event: "half-marathon",
-    notes: "",
-    startsOn: flags.today,
-    weeks: "8",
-  },
-  plans: [],
-  selected: Option.none(),
-  submission: Submission.Idle(),
-  suuntoNotice: flags.suuntoNotice,
-});
+const decodeCalendarDate = Schema.decodeSync(CalendarDateFromIsoString);
+
+export const initialModel = (flags: CoachPageFlags): CoachModel => {
+  const today = decodeCalendarDate(flags.today);
+
+  return {
+    connectUrl: flags.connectUrl,
+    connection: Connection.Checking(),
+    daysPicker: RadioGroup.init({ id: DAYS_PICKER_ID }),
+    disconnectDialog: Dialog.init({ id: DISCONNECT_DIALOG_ID }),
+    form: {
+      daysPerWeek: "4",
+      event: "half-marathon",
+      notes: "",
+      startsOn: flags.today,
+      weeks: "8",
+    },
+    goalPicker: Listbox.init({ id: GOAL_PICKER_ID }),
+    plans: [],
+    selected: Option.none(),
+    startsOnPicker: DatePicker.init({
+      id: STARTS_ON_PICKER_ID,
+      initialViewDate: today,
+      minDate: today,
+      today,
+    }),
+    submission: Submission.Idle(),
+    suuntoNotice: flags.suuntoNotice,
+  };
+};

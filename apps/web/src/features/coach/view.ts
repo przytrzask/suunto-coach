@@ -1,9 +1,17 @@
-import { Dialog } from "@foldkit/ui";
+import type { Listbox, RadioGroup } from "@foldkit/ui";
+import { DatePicker, Dialog } from "@foldkit/ui";
 import type { PlanRecord, PlanWeek } from "@rat-stack/core/contracts";
 import { GoalEventSchema, PlanStatusSchema } from "@rat-stack/core/contracts";
 import { Array, Option, Schema } from "effect";
+import { CalendarDateFromIsoString } from "foldkit/calendar";
 import type { Document, Html, HtmlBuilder } from "foldkit/html";
+import { childAttributes, inertHtml as ih } from "foldkit/html";
 
+import {
+  DAY_COUNTS,
+  DaysPicker,
+  GoalPicker,
+} from "../../client/coach/controls.js";
 import { Message } from "../../client/coach/message.js";
 import type { CoachMessage } from "../../client/coach/message.js";
 import type { CoachModel } from "../../client/coach/model.js";
@@ -12,6 +20,7 @@ import {
   DISCONNECT_URL,
   Submission,
 } from "../../client/coach/model.js";
+import { calendarView, chevronDown } from "./calendar.js";
 import {
   dayNames,
   eventLabels,
@@ -21,6 +30,107 @@ import {
 import * as styles from "./styles.js";
 
 const isGoalEvent = Schema.is(GoalEventSchema);
+
+const decodeCalendarDate = Schema.decodeSync(CalendarDateFromIsoString);
+
+const pickerField = (
+  h: HtmlBuilder<CoachMessage>,
+  labelId: string,
+  label: string,
+  control: Html
+) =>
+  h.div(
+    [h.Class(styles.field), h.Role("group"), h.AriaLabelledBy(labelId)],
+    [h.span([h.Id(labelId), h.Class(styles.label)], [label]), control]
+  );
+
+const goalPickerView = (model: CoachModel, h: HtmlBuilder<CoachMessage>) =>
+  h.submodel({
+    model: model.goalPicker,
+    slotId: model.goalPicker.id,
+    toParentMessage: (message: Listbox.Message) =>
+      Message.GotGoalPickerMessage({ message }),
+    view: GoalPicker.view,
+    viewInputs: {
+      anchor: { gap: 4, padding: 8, placement: "bottom-start" },
+      backdropAttributes: childAttributes([h.Class(styles.popoverBackdrop)]),
+      buttonAttributes: childAttributes([
+        h.AriaLabelledBy("goal-label"),
+        h.Class(styles.trigger),
+      ]),
+      buttonContent: h.div(
+        [h.Class("flex w-full items-center justify-between gap-2")],
+        [h.span([], [eventLabels[model.form.event]]), chevronDown()]
+      ),
+      itemToConfig: (event, { isSelected }) => ({
+        className: styles.listItem,
+        content: h.div(
+          [h.Class("flex items-center gap-2")],
+          [
+            h.span([h.Class(isSelected ? "w-4" : "invisible w-4")], ["✓"]),
+            h.span([], [isGoalEvent(event) ? eventLabels[event] : event]),
+          ]
+        ),
+      }),
+      items: GoalEventSchema.literals,
+      itemsAttributes: childAttributes([h.Class(styles.listItems)]),
+      maybeSelectedValue: Option.some(model.form.event),
+    },
+  });
+
+const daysPickerView = (model: CoachModel, h: HtmlBuilder<CoachMessage>) =>
+  h.submodel({
+    model: model.daysPicker,
+    slotId: model.daysPicker.id,
+    toParentMessage: (message: RadioGroup.Message) =>
+      Message.GotDaysPickerMessage({ message }),
+    view: DaysPicker.view,
+    viewInputs: {
+      ariaLabel: "Training days per week",
+      options: DAY_COUNTS,
+      orientation: "Horizontal",
+      selectedValue: Option.some(model.form.daysPerWeek),
+      toView: ({ group, options }) =>
+        h.div(
+          [...group, h.Class("flex flex-wrap gap-2")],
+          options.map((option) =>
+            h.button(
+              [
+                ...option.option,
+                h.Type("button"),
+                h.Class(
+                  option.isSelected ? styles.chip.selected : styles.chip.idle
+                ),
+              ],
+              [option.value]
+            )
+          )
+        ),
+    },
+  });
+
+const startsOnPickerView = (model: CoachModel, h: HtmlBuilder<CoachMessage>) =>
+  h.submodel({
+    model: model.startsOnPicker,
+    slotId: model.startsOnPicker.id,
+    toParentMessage: (message: DatePicker.Message) =>
+      Message.GotStartsOnPickerMessage({ message }),
+    view: DatePicker.view,
+    viewInputs: {
+      anchor: { gap: 4, padding: 8, placement: "bottom-start" },
+      ariaLabel: `First week starts: ${model.form.startsOn}`,
+      backdropClassName: styles.popoverBackdrop,
+      maybeSelectedDate: Option.some(decodeCalendarDate(model.form.startsOn)),
+      panelClassName: styles.popoverPanel,
+      toCalendarView: calendarView,
+      triggerClassName: styles.trigger,
+      triggerContent: () =>
+        ih.div(
+          [ih.Class("flex w-full items-center justify-between gap-2")],
+          [ih.span([], [model.form.startsOn]), chevronDown()]
+        ),
+    },
+  });
 
 const field = (
   h: HtmlBuilder<CoachMessage>,
@@ -142,21 +252,30 @@ const disconnectDialogView = (
   });
 
 const noticeView = (model: CoachModel, h: HtmlBuilder<CoachMessage>) =>
-  Option.match(model.suuntoNotice, {
-    onNone: () => h.empty,
-    onSome: (notice) =>
-      h.p(
-        [
-          h.Class(
-            notice === "connected" || notice === "disconnected"
-              ? styles.banner.ok
-              : styles.banner.warn
-          ),
-          h.Role("status"),
-        ],
-        [suuntoNoticeText[notice]]
-      ),
-  });
+  Option.match(
+    model.suuntoNotice.pipe(
+      Option.filter(
+        (notice) =>
+          notice !== "connected" ||
+          !Connection.guards.Connected(model.connection)
+      )
+    ),
+    {
+      onNone: () => h.empty,
+      onSome: (notice) =>
+        h.p(
+          [
+            h.Class(
+              notice === "connected" || notice === "disconnected"
+                ? styles.banner.ok
+                : styles.banner.warn
+            ),
+            h.Role("status"),
+          ],
+          [suuntoNoticeText[notice]]
+        ),
+    }
+  );
 
 const submitting = (model: CoachModel) =>
   Submission.guards.Submitting(model.submission);
@@ -172,40 +291,12 @@ const formView = (model: CoachModel, h: HtmlBuilder<CoachMessage>) =>
   h.form(
     [h.Class(styles.form), h.OnSubmit(Message.SubmittedGoal())],
     [
-      field(
+      pickerField(h, "goal-label", "Goal", goalPickerView(model, h)),
+      pickerField(
         h,
-        "event",
-        "Goal",
-        h.select(
-          [
-            h.Id("event"),
-            h.Class(styles.control),
-            h.Value(model.form.event),
-            h.OnChange((value) =>
-              isGoalEvent(value)
-                ? Message.ChangedEvent({ value })
-                : Message.ChangedEvent({ value: model.form.event })
-            ),
-          ],
-          GoalEventSchema.literals.map((event) =>
-            h.option(
-              [h.Value(event), h.Selected(event === model.form.event)],
-              [eventLabels[event]]
-            )
-          )
-        )
-      ),
-      field(
-        h,
-        "startsOn",
+        "starts-on-label",
         "First week starts",
-        h.input([
-          h.Id("startsOn"),
-          h.Class(styles.control),
-          h.Type("date"),
-          h.Value(model.form.startsOn),
-          h.OnInput((value) => Message.ChangedStartsOn({ value })),
-        ])
+        startsOnPickerView(model, h)
       ),
       field(
         h,
@@ -221,19 +312,11 @@ const formView = (model: CoachModel, h: HtmlBuilder<CoachMessage>) =>
           h.OnInput((value) => Message.ChangedWeeks({ value })),
         ])
       ),
-      field(
+      pickerField(
         h,
-        "daysPerWeek",
+        "days-label",
         "Training days per week",
-        h.input([
-          h.Id("daysPerWeek"),
-          h.Class(styles.control),
-          h.Type("number"),
-          h.Min("2"),
-          h.Max("7"),
-          h.Value(model.form.daysPerWeek),
-          h.OnInput((value) => Message.ChangedDaysPerWeek({ value })),
-        ])
+        daysPickerView(model, h)
       ),
       field(
         h,
