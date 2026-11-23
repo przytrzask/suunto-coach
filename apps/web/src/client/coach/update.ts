@@ -1,32 +1,24 @@
-import { DatePicker, Dialog, Listbox, RadioGroup } from "@foldkit/ui";
+import { Dialog } from "@foldkit/ui";
 import type { PlanRecord } from "@rat-stack/core/contracts";
-import { MAX_GOAL_WEEKS, PlanStatusSchema } from "@rat-stack/core/contracts";
-import { Option, Schema } from "effect";
+import { PlanStatusSchema } from "@rat-stack/core/contracts";
+import { Option } from "effect";
 import { Update } from "foldkit";
-import { CalendarDateFromIsoString } from "foldkit/calendar";
 import type { ApplicationInit } from "foldkit/runtime";
 
+import type { ChatMessage } from "./chat/message.js";
+import { OutMessage as ChatOutMessage } from "./chat/message.js";
+import type { ChatModel } from "./chat/model.js";
+import * as Chat from "./chat/update.js";
 import type { CoachClient } from "./coach-client.js";
-import {
-  LoadPlans,
-  LoadStatus,
-  PollPlan,
-  RequestPlan,
-  decodeGoal,
-} from "./command.js";
-import { DaysPicker, GoalPicker } from "./controls.js";
+import { LoadPlans, LoadStatus, PollPlan, RequestPlan } from "./command.js";
 import { Message } from "./message.js";
 import type { CoachMessage } from "./message.js";
-import type { CoachModel, CoachPageFlags, GoalFormValues } from "./model.js";
-import {
-  Connection,
-  GoalFormEventSchema,
-  Submission,
-  goalFormEvents,
-  initialModel,
-} from "./model.js";
+import type { CoachModel, CoachPageFlags } from "./model.js";
+import { Connection, initialModel } from "./model.js";
 
 type Return = Update.Return<CoachModel, CoachMessage, CoachClient>;
+
+type CoachStep = Update.Step<CoachModel, CoachMessage, CoachClient>;
 
 const foldDisconnectDialogOutMessage = Dialog.OutMessage.match<
   Update.Step<CoachModel, CoachMessage>
@@ -57,74 +49,28 @@ const openDisconnectDialog = Update.foldChildStep({
   update: Dialog.open,
 });
 
-const isGoalEvent = Schema.is(GoalFormEventSchema);
+const chatLens = {
+  read: (model: CoachModel) => Option.some(model.chat),
+  toParentMessage: (message: ChatMessage) =>
+    Message.GotChatMessage({ message }),
+  write: (model: CoachModel, chat: ChatModel) => ({ ...model, chat }),
+};
 
-const encodeCalendarDate = Schema.encodeSync(CalendarDateFromIsoString);
-
-const withFormStep =
-  (form: Partial<GoalFormValues>): Update.Step<CoachModel, CoachMessage> =>
-  (model) => ({ model: { ...model, form: { ...model.form, ...form } } });
-
-const foldGoalPicker = Update.foldChild({
-  foldOutMessage: Listbox.OutMessage.match<
-    Update.Step<CoachModel, CoachMessage>
-  >({
-    Selected: ({ value }) =>
-      isGoalEvent(value)
-        ? withFormStep({ event: value })
-        : (model) => ({ model }),
+const foldChat = Update.foldChild({
+  ...chatLens,
+  foldOutMessage: ChatOutMessage.match<CoachStep>({
+    ConfirmedGoal:
+      ({ goal }) =>
+      (model) => ({ commands: [RequestPlan({ goal })], model }),
+    SelectedPlan:
+      ({ planId }) =>
+      (model) => ({ model: { ...model, selected: Option.some(planId) } }),
   }),
-  read: (model: CoachModel) => Option.some(model.goalPicker),
-  toParentMessage: (message: Listbox.Message) =>
-    Message.GotGoalPickerMessage({ message }),
-  update: GoalPicker.update,
-  write: (model: CoachModel, goalPicker: Listbox.Model) => ({
-    ...model,
-    goalPicker,
-  }),
+  update: Chat.update,
 });
 
-const foldDaysPicker = Update.foldChild({
-  foldOutMessage: RadioGroup.OutMessage.match<
-    Update.Step<CoachModel, CoachMessage>
-  >({
-    Selected: ({ value }) => withFormStep({ daysPerWeek: value }),
-  }),
-  read: (model: CoachModel) => Option.some(model.daysPicker),
-  toParentMessage: (message: RadioGroup.Message) =>
-    Message.GotDaysPickerMessage({ message }),
-  update: DaysPicker.update,
-  write: (model: CoachModel, daysPicker: RadioGroup.Model) => ({
-    ...model,
-    daysPicker,
-  }),
-});
-
-const foldStartsOnPicker = Update.foldChild({
-  foldOutMessage: DatePicker.OutMessage.match<
-    Update.Step<CoachModel, CoachMessage>
-  >({
-    ChangedViewMonth: () => (model) => ({ model }),
-    ClearedDate: () => (model) => ({ model }),
-    SelectedDate: ({ date }) =>
-      withFormStep({ startsOn: encodeCalendarDate(date) }),
-  }),
-  read: (model: CoachModel) => Option.some(model.startsOnPicker),
-  toParentMessage: (message: DatePicker.Message) =>
-    Message.GotStartsOnPickerMessage({ message }),
-  update: DatePicker.update,
-  write: (model: CoachModel, startsOnPicker: DatePicker.Model) => ({
-    ...model,
-    startsOnPicker,
-  }),
-});
-
-const withForm = (
-  model: CoachModel,
-  form: Partial<GoalFormValues>
-): Return => ({
-  model: { ...model, form: { ...model.form, ...form } },
-});
+const chatStep = (step: (chat: ChatModel) => Chat.ChatStepReturn): CoachStep =>
+  Update.foldChildStep({ ...chatLens, update: step });
 
 const upsert = (
   plans: readonly PlanRecord[],
@@ -139,20 +85,21 @@ const pollWhilePending = (record: PlanRecord) =>
     ? [PollPlan({ planId: record.id })]
     : [];
 
-export const goalFromForm = (form: GoalFormValues) =>
-  decodeGoal({
-    daysPerWeek: Number(form.daysPerWeek),
-    notes: form.notes,
-    sports: [goalFormEvents[form.event].sport],
-    startsOn: form.startsOn,
-    title: goalFormEvents[form.event].title,
-    weeks: Number(form.weeks),
-  });
+const followPlan = (record: PlanRecord, select: boolean): CoachStep =>
+  Update.combine([
+    (model: CoachModel): Return => ({
+      commands: pollWhilePending(record),
+      model: {
+        ...model,
+        plans: upsert(model.plans, record),
+        selected: select ? Option.some(record.id) : model.selected,
+      },
+    }),
+    chatStep((chat) => Chat.planChanged(chat, record)),
+  ]);
 
 export const update = (model: CoachModel, message: CoachMessage): Return =>
   Message.match<Return>(message, {
-    ChangedNotes: ({ value }) => withForm(model, { notes: value }),
-    ChangedWeeks: ({ value }) => withForm(model, { weeks: value }),
     ClickedDisconnect: () => openDisconnectDialog(model),
     ClickedPlan: ({ planId }) => ({
       model: { ...model, selected: Option.some(planId) },
@@ -165,14 +112,9 @@ export const update = (model: CoachModel, message: CoachMessage): Return =>
     FailedStatus: () => ({
       model: { ...model, connection: Connection.Unreachable() },
     }),
-    GotDaysPickerMessage: ({ message: pickerMessage }) =>
-      foldDaysPicker(model, pickerMessage),
+    GotChatMessage: ({ message: chatMessage }) => foldChat(model, chatMessage),
     GotDisconnectDialogMessage: ({ message: dialogMessage }) =>
       foldDisconnectDialog(model, dialogMessage),
-    GotGoalPickerMessage: ({ message: pickerMessage }) =>
-      foldGoalPicker(model, pickerMessage),
-    GotStartsOnPickerMessage: ({ message: pickerMessage }) =>
-      foldStartsOnPicker(model, pickerMessage),
     LoadedPlans: ({ plans }) => ({
       commands: plans.flatMap(pollWhilePending),
       model: {
@@ -183,45 +125,17 @@ export const update = (model: CoachModel, message: CoachMessage): Return =>
         ),
       },
     }),
-    LoadedStatus: ({ connected }) => ({
-      model: {
-        ...model,
-        connection: connected
-          ? Connection.Connected()
-          : Connection.Disconnected(),
-      },
-    }),
-    PolledPlan: ({ record }) => ({
-      commands: pollWhilePending(record),
-      model: { ...model, plans: upsert(model.plans, record) },
-    }),
-    RefusedPlan: ({ message: refusal }) => ({
-      model: { ...model, submission: Submission.Refused({ message: refusal }) },
-    }),
-    RequestedPlan: ({ record }) => ({
-      commands: pollWhilePending(record),
-      model: {
-        ...model,
-        plans: upsert(model.plans, record),
-        selected: Option.some(record.id),
-        submission: Submission.Idle(),
-      },
-    }),
-    SubmittedGoal: () =>
-      Option.match(goalFromForm(model.form), {
-        onNone: () => ({
-          model: {
+    LoadedStatus: ({ connected }) =>
+      connected
+        ? chatStep(Chat.open)({
             ...model,
-            submission: Submission.Refused({
-              message: `Check the goal: 1 to ${MAX_GOAL_WEEKS} weeks, 2 to 7 days a week, and a real start date.`,
-            }),
-          },
-        }),
-        onSome: (goal) => ({
-          commands: [RequestPlan({ goal })],
-          model: { ...model, submission: Submission.Submitting() },
-        }),
-      }),
+            connection: Connection.Connected(),
+          })
+        : { model: { ...model, connection: Connection.Disconnected() } },
+    PolledPlan: ({ record }) => followPlan(record, false)(model),
+    RefusedPlan: ({ message: refusal }) =>
+      chatStep((chat) => Chat.planRefused(chat, refusal))(model),
+    RequestedPlan: ({ record }) => followPlan(record, true)(model),
   });
 
 export const init: ApplicationInit<CoachModel, CoachMessage, CoachPageFlags> = (

@@ -14,25 +14,19 @@ import {
   click,
   expect,
   given,
-  label,
   role,
   scene,
   selector,
-  submit,
-  text,
-  type,
   within,
 } from "foldkit/scene";
 import { describe, test } from "vitest";
 
-import { PollPlan, RequestPlan } from "../src/client/coach/command.js";
-import { Message } from "../src/client/coach/message.js";
 import type { CoachModel } from "../src/client/coach/model.js";
 import { Connection, initialModel } from "../src/client/coach/model.js";
 import { update } from "../src/client/coach/update.js";
 import { view } from "../src/features/coach/view.js";
 
-const { Failed, Pending, Ready } = PlanStatusSchema.cases;
+const { Failed, Pending } = PlanStatusSchema.cases;
 
 const connected: CoachModel = {
   ...initialModel({
@@ -60,46 +54,15 @@ const pending: PlanRecord = {
   status: Pending.make({}),
 };
 
-const ready: PlanRecord = {
-  ...pending,
-  status: Ready.make({
-    draft: {
-      phases: [
-        {
-          focus: "Easy aerobic running",
-          fromWeek: 1,
-          name: "Base",
-          toWeek: 8,
-          weeklyMinutes: { high: 240, low: 180 },
-        },
-      ],
-      rationale: "Build volume gently.",
-      weeks: [
-        {
-          focus: "Aerobic base",
-          sessions: [
-            {
-              day: 7,
-              description: "Relaxed long run",
-              durationMinutes: 70,
-              kind: "long",
-              sport: "run",
-            },
-          ],
-          week: 1,
-        },
-      ],
-    },
-  }),
-};
-
 describe("coach page", () => {
-  test("asks to connect Suunto before a plan can be requested", () => {
+  test("explains why the coach needs Suunto before it can chat", () => {
     scene(
       { update, view },
       given({ ...connected, connection: Connection.Disconnected() }),
-      expect(role("link", { name: "Connect Suunto" })).toExist(),
-      expect(role("button", { name: "Create plan" })).toBeDisabled()
+      expect(
+        role("heading", { name: "Your coach starts from your real training" })
+      ).toExist(),
+      expect(role("link", { name: "Connect Suunto" })).toExist()
     );
   });
 
@@ -131,34 +94,6 @@ describe("coach page", () => {
         "action",
         "/suunto/disconnect"
       )
-    );
-  });
-
-  test("requests a plan from the form and polls until it is ready", () => {
-    scene(
-      { update, view },
-      given(connected),
-      submit(role("form")),
-      Command.expectHas(RequestPlan({ goal })),
-      Command.resolve(RequestPlan, Message.RequestedPlan({ record: pending })),
-      expect(text("Drafting your plan from your Suunto history…")).toExist(),
-      Command.resolve(PollPlan, Message.PolledPlan({ record: ready })),
-      expect(role("heading", { name: "Week 1: Aerobic base" })).toExist(),
-      expect(text("Build volume gently.")).toExist(),
-      expect(role("button", { name: /^Half marathon · 8 weeks/u })).toExist(),
-      expect(text("Base · weeks 1–8 · 3–4 h/week")).toExist(),
-      Command.expectNone()
-    );
-  });
-
-  test("refuses an out-of-range goal without calling the server", () => {
-    scene(
-      { update, view },
-      given(connected),
-      type(label("Weeks"), "60"),
-      submit(role("form")),
-      expect(role("alert")).toContainText("1 to 52 weeks"),
-      Command.expectNone()
     );
   });
 

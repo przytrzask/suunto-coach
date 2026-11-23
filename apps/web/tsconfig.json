@@ -14,8 +14,6 @@
           "effect/Arbitrary",
           "effect/FileSystem",
           "effect/Path",
-          "effect/ai/AiError",
-          "effect/ai/LanguageModel",
           "effect/ai/McpProtocol",
           "effect/ai/McpServer",
           "effect/crypto/Digest",

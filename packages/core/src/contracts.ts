@@ -50,9 +50,13 @@ export {
 export {
   CHAT_TEXT_MAX,
   ChatEntrySchema,
+  ChoicesBlockSchema,
   CoachBlockSchema,
   CoachReplySchema,
   CoachTurnInputSchema,
+  DatePickBlockSchema,
+  GoalCardBlockSchema,
+  NumberPickBlockSchema,
   TRANSCRIPT_MAX_ENTRIES,
   TranscriptSchema,
   type ChatEntry,

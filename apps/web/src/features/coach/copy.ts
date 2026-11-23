@@ -61,3 +61,18 @@ export const failureText = (reason: PlanFailureReason): readonly string[] =>
       "Suunto did not return your training history. Try again later.",
     ],
   });
+
+export const chatCopy = {
+  composerLabel: "Message the coach",
+  composerPlaceholder: "Tell the coach about your goal…",
+  connectText:
+    "Connect Suunto so the coach can read your last 4 weeks and build a plan that fits them.",
+  connectTitle: "Your coach starts from your real training",
+  limit:
+    "This chat reached its message limit. Start a new chat, or create a plan from the last goal card.",
+  note: "The coach only suggests. Every plan passes the safety rules before it is saved.",
+  planDrafting: "Drafting your plan from your Suunto history…",
+  planReady: "Your plan is ready.",
+  thinking: "The coach is thinking…",
+  timedOut: "I didn't answer in time.",
+} as const;
