@@ -87,7 +87,10 @@ export const TrainingGoalSchema = Schema.Struct({
   daysPerWeek: Schema.Int.check(Schema.isBetween({ maximum: 7, minimum: 2 })),
   notes: Schema.String.check(Schema.isMaxLength(1000)),
   raceOn: Schema.optionalKey(IsoDateSchema),
-  sports: Schema.NonEmptyArray(SportSchema).check(Schema.isUnique()),
+  sports: Schema.Array(SportSchema).check(
+    Schema.isMinLength(1),
+    Schema.isUnique()
+  ),
   startsOn: IsoDateSchema,
   title: Schema.NonEmptyString.check(Schema.isMaxLength(120)),
   weeks: Schema.Int.check(

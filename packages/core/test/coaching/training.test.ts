@@ -35,16 +35,16 @@ describe("training goal", () => {
   );
 
   it.prop(
-    "accepts a list of sports only when no sport repeats",
+    "accepts a list of sports only when it is not empty and no sport repeats",
     {
       generatedGoal: GeneratedGoal,
-      sports: Schema.NonEmptyArray(SportSchema).check(Schema.isMaxLength(8)),
+      sports: Schema.Array(SportSchema).check(Schema.isMaxLength(8)),
     },
     ({ generatedGoal, sports }) => {
       const goal = goalFrom(generatedGoal);
 
       expect(isGoal({ ...goal, sports })).toBe(
-        new Set(sports).size === sports.length
+        sports.length > 0 && new Set(sports).size === sports.length
       );
     },
     { arbitrary: { runs: 300 } }

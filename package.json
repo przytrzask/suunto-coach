@@ -11,7 +11,7 @@
     "bump:checkers": "node scripts/bump-checkers.ts",
     "check": "pnpm run lockfile:check && varlock load && turbo run typecheck typecheck-scripts && ultracite check && oxfmt --check .",
     "cli": "turbo run build --filter=@rat-stack/cli && node apps/cli/dist/cli.js",
-    "dev": "pnpm --filter @rat-stack/web dev",
+    "dev": "varlock run -- pnpm --filter @rat-stack/web dev",
     "env:check": "varlock load",
     "fix": "ultracite fix && oxfmt .",
     "format": "oxfmt",

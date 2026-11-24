@@ -12,10 +12,17 @@ const GOAL =
 
 const NUDGE = "Yes, that is all. Please show me the goal card now.";
 
+const THINKING = "The coach is thinking…";
+
 // @effect-diagnostics-next-line asyncFunction:off -- the e2e runner drives the browser through Promises.
 const say = async (screen: Screen, text: string) => {
   await screen.getByRole("textbox", { name: "Message the coach" }).fill(text);
   await screen.getByRole("button", { name: "Send" }).click();
+  await expect(screen.getByText(THINKING)).toBeVisible();
+  await expect(screen.getByText(THINKING)).toBeHidden({
+    timeout: REPLY_TIMEOUT,
+  });
+  await expect(screen.getByText("I didn't answer in time.")).toBeHidden();
 };
 
 // @effect-diagnostics-next-line asyncFunction:off -- the e2e runner drives the browser through Promises.

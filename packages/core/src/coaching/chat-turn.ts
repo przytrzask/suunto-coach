@@ -77,6 +77,14 @@ export const runTurn = Effect.fn("runTurn")(
               })
             ),
         }),
+        Effect.tapError((error) =>
+          Effect.logWarning("Coach turn failed").pipe(
+            Effect.annotateLogs({
+              failure: error._tag,
+              phase: "phase" in error ? error.phase : "none",
+            })
+          )
+        ),
         Effect.annotateLogs({ entries: input.transcript.length })
       );
     })

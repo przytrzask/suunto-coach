@@ -7,7 +7,11 @@ import {
   memoryPlanStoreLayer,
   runTurn,
 } from "@rat-stack/core";
-import { AthleteIdSchema } from "@rat-stack/core/contracts";
+import {
+  AthleteIdSchema,
+  CoachReplySchema,
+  GoalCardBlockSchema,
+} from "@rat-stack/core/contracts";
 import { ConfigProvider, Effect, Layer, Predicate, Ref, Schema } from "effect";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as HttpClient from "effect/http/HttpClient";
@@ -44,6 +48,27 @@ const toolRoundTrip = [
   ),
   assistant([{ text: "No plans yet.", type: "text" }], "end_turn"),
   assistant([{ text: JSON.stringify(reply), type: "text" }], "end_turn"),
+];
+
+const goalReply = Schema.encodeSync(CoachReplySchema)({
+  block: GoalCardBlockSchema.make({
+    goal: {
+      daysPerWeek: 4,
+      notes: "",
+      raceOn: "2027-04-11",
+      sports: ["run", "swim"],
+      startsOn: "2027-01-04",
+      title: "Half marathon, 11 Apr 2027",
+      weeks: 14,
+    },
+  }),
+  kind: "answer",
+  text: "Here is your goal.",
+});
+
+const goalCardTurn = [
+  assistant([{ text: "Ready.", type: "text" }], "end_turn"),
+  assistant([{ text: JSON.stringify(goalReply), type: "text" }], "end_turn"),
 ];
 
 const overloaded = JSON.stringify({
@@ -157,6 +182,21 @@ describe("Anthropic chat model", () => {
         expect(sent[2] === undefined ? [] : partTypes(sent[2])).toContain(
           "tool_result"
         );
+      })
+  );
+
+  it.effect(
+    "decodes a goal card through the Anthropic structured-output codec",
+    () =>
+      Effect.gen(function* goalCard() {
+        const { layer } = yield* harness(goalCardTurn, 200);
+
+        const result = yield* runTurn({
+          message: "Half marathon on 11 April, 4 days a week from 4 January.",
+          transcript: [],
+        }).pipe(Effect.provide(layer));
+
+        expect(result).toStrictEqual(goalReply);
       })
   );
 

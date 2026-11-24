@@ -8,6 +8,11 @@ export default {
         command: {
           args: [
             "exec",
+            "varlock",
+            "run",
+            "--path",
+            "../../",
+            "--",
             "vite",
             "dev",
             "--host",
@@ -26,4 +31,6 @@ export default {
     },
   ],
   tests: "e2e/**/*.e2e.ts",
+  timeout: 360_000,
+  workers: 1,
 } satisfies E2EConfig;
