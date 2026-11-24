@@ -183,7 +183,7 @@ Decisions and their reasons live in [`docs/adr/`](./docs/adr/README.md). These t
 - Scripts that import `@rat-stack/core` read `packages/core/dist`; build first (`pnpm dev` and `pnpm eval:coach` do). Anything needing `ANTHROPIC_API_KEY` runs under `varlock run`.
 - `coachTurn` logs failure tag and phase only, never chat content.
 - The e2e tests share one dev backend with global Suunto state: one worker, `pnpm --filter @rat-stack/web test:e2e`, key required.
-- Staging deploys need `--stage prod` and `varlock run`; see `skills/ship/references/project.md`.
+- Staging deploys need `run deploy --stage prod` under `varlock run`; see `skills/ship/references/project.md`.
 
 ## Wiki writing
 

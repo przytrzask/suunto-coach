@@ -12,9 +12,10 @@ This repo deploys the `SuuntoCoach` Stack with `pnpm infra:plan` and `pnpm infra
 
    ```sh
    pnpm exec varlock run -- pnpm --filter @rat-stack/infra plan --stage prod
-   pnpm exec varlock run -- pnpm --filter @rat-stack/infra deploy --stage prod
+   pnpm exec varlock run -- pnpm --filter @rat-stack/infra run deploy --stage prod --yes
    ```
 
+   - Use `run deploy`: `pnpm deploy` is pnpm's built-in workspace deploy and rejects `--stage`.
    - Pass `--stage prod`. Bare `pnpm infra:plan` / `infra:deploy` run `alchemy plan|deploy` on stage `live_$USER`, which plans a whole second Stack.
    - Run under `varlock run`. Alchemy binds every `Config` the Worker reads at init (`ANTHROPIC_API_KEY`, `SUUNTO_TOKEN_KEY`, `COACH_*`, `CHAT_*`, `PLAN_*`) into the Worker env at plan time, so they must be in the environment. A missing key fails the plan with a `ConfigError`. Changing `SUUNTO_TOKEN_KEY` disconnects every athlete.
    - Queue consumers come from `consumeQueueMessages` in `apps/api/src/rpc-worker.ts`, which also declares the `Consumer` resources; `apps/infra/test/provider-coverage.test.ts` lists what must be declared.
