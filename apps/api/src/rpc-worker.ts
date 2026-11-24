@@ -1,6 +1,22 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
+import {
+  AnthropicCoachConfig,
+  anthropicChatModelLayer,
+  anthropicCoachLayer,
+} from "@rat-stack/coach-anthropic";
+import { CoachChatConfig, CoachingConfig } from "@rat-stack/core";
+import type { PlanRunMessage } from "@rat-stack/plans";
+import { failDeadPlan, runQueuedPlan } from "@rat-stack/plans";
+import { d1PlanStoreLayer } from "@rat-stack/plans/d1";
+import {
+  DeadPlanRunsQueue,
+  PlanRunsQueue,
+  consumePlanRunMessages,
+  queuePlanRunsLayer,
+} from "@rat-stack/plans/queue";
 import { SuuntoConfig, suuntoLayer } from "@rat-stack/suunto";
 import { d1SuuntoVaultLayer } from "@rat-stack/suunto/d1";
+import type * as Context from "effect/Context";
 import * as Aead from "effect/crypto/Aead";
 import * as Digest from "effect/crypto/Digest";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -10,20 +26,62 @@ import * as Layer from "effect/Layer";
 
 import type { BackendServices } from "./backend.js";
 import { handleBackend, rpcProjection } from "./backend.js";
-import { unconfiguredLayer } from "./unconfigured.js";
 
 export { rpcProjection } from "./backend.js";
+
+const PLAN_RUN_RETRIES = 2;
 
 const crypto = Layer.mergeAll(Aead.layerWebCrypto, Digest.layerWebCrypto).pipe(
   Layer.provideMerge(SecureRandom.layerWebCrypto)
 );
 
-const backendLayer = Layer.mergeAll(suuntoLayer, unconfiguredLayer).pipe(
+const coachLayer = Layer.mergeAll(
+  anthropicCoachLayer,
+  anthropicChatModelLayer
+).pipe(Layer.provide(AnthropicCoachConfig.layer));
+
+const backendLayer = Layer.mergeAll(
+  suuntoLayer,
+  queuePlanRunsLayer,
+  coachLayer,
+  CoachChatConfig.layer,
+  CoachingConfig.layer
+).pipe(
+  Layer.provideMerge(d1PlanStoreLayer),
   Layer.provide(d1SuuntoVaultLayer),
   Layer.provide(SuuntoConfig.layer),
   Layer.provide(FetchHttpClient.layer),
   Layer.provideMerge(crypto)
 );
+
+type WorkerServices = BackendServices | CoachingConfig;
+
+const withServices =
+  <E, R extends WorkerServices>(
+    services: Context.Context<WorkerServices>,
+    handle: (message: PlanRunMessage) => Effect.Effect<void, E, R>
+  ) =>
+  (message: PlanRunMessage) =>
+    handle(message).pipe(Effect.provide(services));
+
+const consumePlanRuns = Effect.fn("consumePlanRuns")(function* consumePlanRuns(
+  services: Context.Context<WorkerServices>
+) {
+  const runs = yield* PlanRunsQueue;
+  const deadRuns = yield* DeadPlanRunsQueue;
+
+  yield* Cloudflare.Queues.consumeQueueMessages(
+    runs,
+    { batchSize: 1, deadLetterQueue: deadRuns, maxRetries: PLAN_RUN_RETRIES },
+    consumePlanRunMessages(withServices(services, runQueuedPlan))
+  );
+
+  yield* Cloudflare.Queues.consumeQueueMessages(
+    deadRuns,
+    { batchSize: 1 },
+    consumePlanRunMessages(withServices(services, failDeadPlan))
+  );
+});
 
 export default class RpcBackend extends Cloudflare.Workers.RpcWorker<RpcBackend>()(
   "RpcBackend",
@@ -37,8 +95,16 @@ export default class RpcBackend extends Cloudflare.Workers.RpcWorker<RpcBackend>
     schema: rpcProjection.group,
     workersDev: false,
   },
-  Effect.context<BackendServices>().pipe(
-    Effect.provide(backendLayer),
+  Effect.gen(function* makeBackend() {
+    const services = yield* Effect.context<WorkerServices>();
+
+    yield* consumePlanRuns(services);
+
+    return services;
+  }).pipe(
+    Effect.provide(
+      Layer.mergeAll(backendLayer, Cloudflare.Queues.EventSourceLive)
+    ),
     Effect.catchTag("TokenSealBroken", (broken) => Effect.die(broken)),
     Effect.map((services) => Effect.succeed(handleBackend(services)))
   )

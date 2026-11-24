@@ -20,15 +20,6 @@ export const suuntoNoticeText: Record<SuuntoNotice, string> = {
   unavailable: "Suunto could not be reached. Try again in a few minutes.",
 };
 
-export const eventLabels = {
-  "10k": "10 km",
-  "5k": "5 km",
-  "general-fitness": "General fitness",
-  "half-marathon": "Half marathon",
-  marathon: "Marathon",
-  "trail-race": "Trail race",
-} as const;
-
 export const dayNames = [
   "Mon",
   "Tue",
@@ -41,13 +32,17 @@ export const dayNames = [
 
 const violationText = (violation: PlanViolation): string =>
   PlanViolationSchema.match(violation, {
+    PhaseRampTooSteep: ({ allowedMinutes, phase, receivedMinutes }) =>
+      `The ${phase} phase aims for up to ${receivedMinutes} min a week, more than your recent training supports by then (limit ${allowedMinutes}).`,
+    PhasesDontCoverPlan: ({ expectedWeeks, gapOrOverlapAt }) =>
+      `The phases skip or repeat week ${gapOrOverlapAt} of ${expectedWeeks}.`,
     RampTooSteep: ({ allowedMinutes, receivedMinutes, week }) =>
       `Week ${week} jumps to ${receivedMinutes} min (limit ${allowedMinutes}).`,
     TooManyTrainingDays: ({ allowed, received, week }) =>
       `Week ${week} trains ${received} days (you asked for ${allowed}).`,
     WeeksOutOfOrder: ({ week }) => `Week ${week} is out of order.`,
     WrongWeekCount: ({ expected, received }) =>
-      `The plan has ${received} weeks, not ${expected}.`,
+      `The plan details ${received} weeks, not ${expected}.`,
   });
 
 export const failureText = (reason: PlanFailureReason): readonly string[] =>
@@ -66,3 +61,23 @@ export const failureText = (reason: PlanFailureReason): readonly string[] =>
       "Suunto did not return your training history. Try again later.",
     ],
   });
+
+export const chatCopy = {
+  composerLabel: "Message the coach",
+  composerPlaceholder: "Tell the coach about your goal…",
+  connectText:
+    "Connect Suunto so the coach can read your last 4 weeks and build a plan that fits them.",
+  connectTitle: "Your coach starts from your real training",
+  failed: {
+    notConnected:
+      "Suunto is no longer connected. Connect it again, then try again.",
+    timeout: "I didn't answer in time.",
+    unavailable: "I couldn't answer that.",
+  },
+  limit:
+    "This chat reached its message limit. Start a new chat, or create a plan from the last goal card.",
+  note: "The coach only suggests. Every plan passes the safety rules before it is saved.",
+  planDrafting: "Drafting your plan from your Suunto history…",
+  planReady: "Your plan is ready.",
+  thinking: "The coach is thinking…",
+} as const;

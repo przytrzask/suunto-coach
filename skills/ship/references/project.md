@@ -2,6 +2,24 @@
 
 Follow [ship](/skills/ship) for the release procedure. This reference owns rat-stack's deployment commands and recovery details.
 
+## Before a staging deploy
+
+This repo deploys the `SuuntoCoach` Stack with `pnpm infra:plan` and `pnpm infra:deploy`, not the `deploy:*` driver below.
+
+1. Run `pnpm turbo run check test build`.
+2. Run `pnpm eval:coach`. It sends 40 chat turns to the real coach model through `runTurn` and needs `ANTHROPIC_API_KEY` in `.env.local`. It exits 1 below 95%. Scores move by a few cases between runs; read the `FAIL` rows before tuning `COACH_CHAT_SYSTEM` in `packages/core/src/coaching/chat-prompt.ts`. The eval stays out of `test`, `check`, and lefthook.
+3. Plan, then deploy once the plan shows only the intended diff:
+
+   ```sh
+   pnpm exec varlock run -- pnpm --filter @rat-stack/infra plan --stage prod
+   pnpm exec varlock run -- pnpm --filter @rat-stack/infra run deploy --stage prod --yes
+   ```
+
+   - Use `run deploy`: `pnpm deploy` is pnpm's built-in workspace deploy and rejects `--stage`.
+   - Pass `--stage prod`. Bare `pnpm infra:plan` / `infra:deploy` run `alchemy plan|deploy` on stage `live_$USER`, which plans a whole second Stack.
+   - Run under `varlock run`. Alchemy binds every `Config` the Worker reads at init (`ANTHROPIC_API_KEY`, `SUUNTO_TOKEN_KEY`, `COACH_*`, `CHAT_*`, `PLAN_*`) into the Worker env at plan time, so they must be in the environment. A missing key fails the plan with a `ConfigError`. Changing `SUUNTO_TOKEN_KEY` disconnects every athlete.
+   - Queue consumers come from `consumeQueueMessages` in `apps/api/src/rpc-worker.ts`, which also declares the `Consumer` resources; `apps/infra/test/provider-coverage.test.ts` lists what must be declared.
+
 ## Commands
 
 - `pnpm deploy:plan --profile <profile>` builds all workspace outputs, then reads and classifies the `prod` plan.

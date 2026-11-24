@@ -11,6 +11,7 @@
           "@effect/vitest",
           "effect/ai/AiError",
           "effect/ai/LanguageModel",
+          "effect/crypto/SecureRandom",
           "effect/http/HttpClient",
           "effect/http/HttpClientError",
           "effect/http/HttpClientRequest",

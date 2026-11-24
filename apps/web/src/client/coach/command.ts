@@ -1,5 +1,5 @@
 import { PlanIdSchema, TrainingGoalSchema } from "@rat-stack/core/contracts";
-import { Duration, Effect, Schema } from "effect";
+import { Duration, Effect } from "effect";
 import { Command } from "foldkit";
 
 import { CoachClient } from "./coach-client.js";
@@ -52,5 +52,3 @@ export const PollPlan = Command.define("PollPlan", {
     ),
   messages: [Message.PolledPlan, Message.FailedPoll],
 });
-
-export const decodeGoal = Schema.decodeUnknownOption(TrainingGoalSchema);

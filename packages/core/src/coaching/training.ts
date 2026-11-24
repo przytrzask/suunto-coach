@@ -56,22 +56,51 @@ export const TrainingHistorySchema = Schema.Struct({
 
 export type TrainingHistoryData = typeof TrainingHistorySchema.Type;
 
-export const GoalEventSchema = Schema.Literals([
-  "5k",
-  "10k",
-  "half-marathon",
-  "marathon",
-  "trail-race",
-  "general-fitness",
-]);
+export const MAX_GOAL_WEEKS = 52;
+
+export const MAX_DETAILED_WEEKS = 4;
+
+const DAY_MS = 86_400_000;
+
+export const daysBetween = (from: string, to: string) =>
+  Math.round(
+    (DateTime.toEpochMillis(DateTime.makeUnsafe(`${to}T00:00:00Z`)) -
+      DateTime.toEpochMillis(DateTime.makeUnsafe(`${from}T00:00:00Z`))) /
+      DAY_MS
+  );
+
+const raceInLastWeek = (goal: {
+  readonly raceOn?: string;
+  readonly startsOn: string;
+  readonly weeks: number;
+}) => {
+  if (goal.raceOn === undefined) {
+    return true;
+  }
+
+  const offset = daysBetween(goal.startsOn, goal.raceOn);
+
+  return offset >= (goal.weeks - 1) * 7 && offset < goal.weeks * 7;
+};
 
 export const TrainingGoalSchema = Schema.Struct({
   daysPerWeek: Schema.Int.check(Schema.isBetween({ maximum: 7, minimum: 2 })),
-  event: GoalEventSchema,
   notes: Schema.String.check(Schema.isMaxLength(1000)),
+  raceOn: Schema.optionalKey(IsoDateSchema),
+  sports: Schema.Array(SportSchema).check(
+    Schema.isMinLength(1),
+    Schema.isUnique()
+  ),
   startsOn: IsoDateSchema,
-  weeks: Schema.Int.check(Schema.isBetween({ maximum: 24, minimum: 1 })),
-});
+  title: Schema.NonEmptyString.check(Schema.isMaxLength(120)),
+  weeks: Schema.Int.check(
+    Schema.isBetween({ maximum: MAX_GOAL_WEEKS, minimum: 1 })
+  ),
+}).check(
+  Schema.makeFilter(raceInLastWeek, {
+    description: "a race date inside the plan's last week",
+  })
+);
 
 export type TrainingGoal = typeof TrainingGoalSchema.Type;
 
@@ -105,9 +134,36 @@ export const PlanWeekSchema = Schema.Struct({
 
 export type PlanWeek = typeof PlanWeekSchema.Type;
 
+export const PlanPhaseSchema = Schema.Struct({
+  focus: Schema.String.check(Schema.isMaxLength(200)),
+  fromWeek: Schema.Int.check(
+    Schema.isBetween({ maximum: MAX_GOAL_WEEKS, minimum: 1 })
+  ),
+  name: Schema.NonEmptyString.check(Schema.isMaxLength(40)),
+  toWeek: Schema.Int.check(
+    Schema.isBetween({ maximum: MAX_GOAL_WEEKS, minimum: 1 })
+  ),
+  weeklyMinutes: Schema.Struct({
+    high: NonNegativeInt,
+    low: NonNegativeInt,
+  }).check(
+    Schema.makeFilter(({ high, low }) => low <= high, {
+      description: "a low weekly target no higher than the high one",
+    })
+  ),
+});
+
+export type PlanPhase = typeof PlanPhaseSchema.Type;
+
 export const PlanDraftSchema = Schema.Struct({
+  phases: Schema.Array(PlanPhaseSchema).check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(8)
+  ),
   rationale: Schema.String.check(Schema.isMaxLength(2000)),
-  weeks: Schema.Array(PlanWeekSchema).check(Schema.isMaxLength(24)),
+  weeks: Schema.Array(PlanWeekSchema).check(
+    Schema.isMaxLength(MAX_DETAILED_WEEKS)
+  ),
 });
 
 export type PlanDraft = typeof PlanDraftSchema.Type;

@@ -27,7 +27,27 @@ export {
   type FileStats,
 } from "./stats.js";
 
-export { coachingCapabilities } from "./coaching/coaching.js";
+export { coachingCapabilities } from "./coaching/capabilities.js";
+
+export {
+  listPlans,
+  readPlan,
+  requestPlan,
+  suuntoStatus,
+  trainingSummary,
+} from "./coaching/coaching.js";
+
+export { coachTurn, runTurn } from "./coaching/chat-turn.js";
+
+export { CoachChatConfig } from "./coaching/chat-config.js";
+
+export { COACH_CHAT_SYSTEM, toPrompt } from "./coaching/chat-prompt.js";
+
+export { coachTools } from "./coaching/chat-tools.js";
+
+export { coachFailure } from "./coaching/coach-failure.js";
+
+export { weeklyTotals } from "./coaching/training-summary.js";
 
 export {
   Coach,
@@ -56,6 +76,8 @@ export {
 export {
   baselineWeeklyMinutes,
   checkPlan,
+  detailedWeekCount,
+  phaseAllowedMinutes,
   PlanPolicySchema,
   type PlanPolicy,
   type PlanViolation,
@@ -66,6 +88,8 @@ export type { PlanFailureReason, PlanRecord } from "./coaching/plan-record.js";
 export { CoachingConfig } from "./coaching/coaching-config.js";
 
 export { localPlanRunsLayer } from "./coaching/local-plan-runs.js";
+
+export { planRunSettings, runPlan } from "./coaching/plan-run.js";
 
 export { memoryPlanStoreLayer } from "./coaching/memory-plan-store.js";
 

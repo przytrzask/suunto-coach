@@ -1,5 +1,5 @@
 import { implement } from "@rat-stack/capability/implement";
-import { Effect } from "effect";
+import { DateTime, Effect } from "effect";
 
 import {
   PLAN_LIST_LIMIT,
@@ -7,6 +7,7 @@ import {
   readPlanContract,
   requestPlanContract,
   suuntoStatusContract,
+  trainingSummaryContract,
 } from "../contracts.js";
 import { SuuntoNotConnected, UnknownPlan } from "./errors.js";
 import {
@@ -15,6 +16,7 @@ import {
   PlanStore,
   TrainingHistory,
 } from "./ports.js";
+import { weeklyTotals } from "./training-summary.js";
 
 export const requestPlan = implement(requestPlanContract, (goal) =>
   Effect.gen(function* handleRequestPlan() {
@@ -62,9 +64,20 @@ export const suuntoStatus = implement(suuntoStatusContract, () =>
   })
 );
 
-export const coachingCapabilities = [
-  requestPlan,
-  readPlan,
-  listPlans,
-  suuntoStatus,
-] as const;
+export const trainingSummary = implement(trainingSummaryContract, ({ weeks }) =>
+  Effect.gen(function* handleTrainingSummary() {
+    const athlete = yield* CurrentAthlete;
+    const tomorrow = DateTime.add(yield* DateTime.now, { days: 1 });
+
+    const window = {
+      from: DateTime.formatIsoDateUtc(
+        DateTime.subtract(tomorrow, { days: weeks * 7 })
+      ),
+      to: DateTime.formatIsoDateUtc(tomorrow),
+    };
+
+    const history = yield* (yield* TrainingHistory).recent(athlete, window);
+
+    return { ...window, weeks: weeklyTotals(history) };
+  })
+);

@@ -7,13 +7,18 @@
         "name": "@effect/language-service",
         "allowedUnstableApis": [
           "@effect/vitest",
+          "effect/ai/AiError",
+          "effect/ai/LanguageModel",
           "effect/crypto/Aead",
           "effect/crypto/Digest",
           "effect/crypto/SecureRandom",
           "effect/http/FetchHttpClient",
           "effect/http/HttpClient",
+          "effect/http/HttpClientRequest",
+          "effect/http/HttpClientResponse",
           "effect/http/HttpServerRequest",
           "effect/http/HttpServerResponse",
+          "effect/rpc/RpcClient",
           "effect/rpc/RpcSerialization",
           "effect/rpc/RpcServer"
         ]

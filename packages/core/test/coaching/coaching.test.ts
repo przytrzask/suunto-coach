@@ -1,12 +1,17 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Effect, Layer, Ref, Schema } from "effect";
+import { Effect, Layer, Ref, Schema, Stream } from "effect";
+import { LanguageModel } from "effect/ai";
+import type { Prompt } from "effect/ai";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 
+import { CoachChatConfig } from "../../src/coaching/chat-config.js";
+import { coachTurn } from "../../src/coaching/chat-turn.js";
 import {
   listPlans,
   readPlan,
   requestPlan,
   suuntoStatus,
+  trainingSummary,
 } from "../../src/coaching/coaching.js";
 import { memoryPlanStoreLayer } from "../../src/coaching/memory-plan-store.js";
 import type { PlanRecord } from "../../src/coaching/plan-record.js";
@@ -23,9 +28,10 @@ const athlete = Schema.decodeSync(AthleteIdSchema);
 
 const goal: TrainingGoal = {
   daysPerWeek: 4,
-  event: "half-marathon",
   notes: "Knee niggle last spring",
+  sports: ["run"],
   startsOn: "2026-11-09",
+  title: "Half marathon",
   weeks: 10,
 };
 
@@ -34,9 +40,69 @@ const historyFor = (connected: boolean) =>
     TrainingHistory,
     TrainingHistory.of({
       connected: () => Effect.succeed(connected),
-      recent: (_athlete, window) =>
-        Effect.succeed({ from: window.from, to: window.to, workouts: [] }),
+      recent: (owner, window) =>
+        Effect.succeed({
+          from: window.from,
+          to: window.to,
+          workouts:
+            owner === athlete("a")
+              ? [
+                  {
+                    durationSeconds: 45 * 60,
+                    sport: "run" as const,
+                    startedOn: window.from,
+                  },
+                ]
+              : [],
+        }),
     })
+  );
+
+const usage = { inputTokens: {}, outputTokens: {} };
+
+const chatLayer = (prompts: Ref.Ref<readonly Prompt.Prompt[]>) =>
+  Layer.mergeAll(
+    CoachChatConfig.configLayer({
+      maxMessages: 50,
+      maxSteps: 4,
+      turnTimeoutSeconds: 30,
+    }),
+    Layer.effect(
+      LanguageModel.LanguageModel,
+      LanguageModel.make({
+        generateText: (options) =>
+          Ref.updateAndGet(prompts, (all) => [...all, options.prompt]).pipe(
+            Effect.map((all) => {
+              if (options.responseFormat.type === "json") {
+                return [
+                  {
+                    text: JSON.stringify({ kind: "answer", text: "One plan." }),
+                    type: "text" as const,
+                  },
+                  { reason: "stop" as const, type: "finish" as const, usage },
+                ];
+              }
+
+              return all.length === 1
+                ? [
+                    {
+                      id: "call-1",
+                      name: "listPlans",
+                      params: {},
+                      type: "tool-call" as const,
+                    },
+                    {
+                      reason: "tool-calls" as const,
+                      type: "finish" as const,
+                      usage,
+                    },
+                  ]
+                : [{ reason: "stop" as const, type: "finish" as const, usage }];
+            })
+          ),
+        streamText: () => Stream.die("the turn loop never streams"),
+      })
+    )
   );
 
 const harness = Effect.fn("harness")(function* harness(connected: boolean) {
@@ -133,5 +199,75 @@ describe("coaching capabilities", () => {
       expect(error._tag).toBe("UnknownPlan");
       expect(others).toStrictEqual([]);
     })
+  );
+
+  it.effect(
+    "refuses a chat turn until Suunto is connected, without asking the model",
+    () =>
+      Effect.gen(function* refusesChatWithoutSuunto() {
+        const { layer } = yield* harness(false);
+        const prompts = yield* Ref.make<readonly Prompt.Prompt[]>([]);
+
+        const error = yield* coachTurn
+          .handler({ transcript: [] })
+          .pipe(
+            Effect.flip,
+            Effect.provideService(CurrentAthlete, athlete("a")),
+            Effect.provide(Layer.mergeAll(layer, chatLayer(prompts)))
+          );
+
+        expect(error._tag).toBe("SuuntoNotConnected");
+        expect(yield* Ref.get(prompts)).toStrictEqual([]);
+      })
+  );
+
+  it.effect(
+    "sums and lists only the current athlete's training and plans, also for the coach's tools",
+    () =>
+      Effect.gen(function* isolatesChatReads() {
+        const { layer } = yield* harness(true);
+        const prompts = yield* Ref.make<readonly Prompt.Prompt[]>([]);
+        const services = Layer.mergeAll(layer, chatLayer(prompts));
+
+        yield* requestPlan
+          .handler(goal)
+          .pipe(
+            Effect.provideService(CurrentAthlete, athlete("a")),
+            Effect.provide(services)
+          );
+
+        const { own, other } = yield* Effect.gen(function* readBoth() {
+          return {
+            other: yield* trainingSummary
+              .handler({ weeks: 4 })
+              .pipe(Effect.provideService(CurrentAthlete, athlete("b"))),
+            own: yield* trainingSummary
+              .handler({ weeks: 4 })
+              .pipe(Effect.provideService(CurrentAthlete, athlete("a"))),
+          };
+        }).pipe(Effect.provide(services));
+
+        yield* coachTurn
+          .handler({ message: "What plans do I have?", transcript: [] })
+          .pipe(
+            Effect.provideService(CurrentAthlete, athlete("b")),
+            Effect.provide(services)
+          );
+
+        const closing = (yield* Ref.get(prompts)).at(-1);
+
+        const toolResults =
+          closing?.content.flatMap((message) =>
+            message.role === "tool"
+              ? message.content.flatMap((part) =>
+                  part.type === "tool-result" ? [part.result] : []
+                )
+              : []
+          ) ?? [];
+
+        expect(own.weeks.map((week) => week.minutes)).toStrictEqual([45]);
+        expect(other.weeks).toStrictEqual([]);
+        expect(toolResults).toStrictEqual([[]]);
+      })
   );
 });

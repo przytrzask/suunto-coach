@@ -1,7 +1,9 @@
 import { DateTime, Schema } from "effect";
 
+import { MAX_DETAILED_WEEKS } from "./training.js";
 import type {
   PlanDraft,
+  PlanPhase,
   PlanWeek,
   TrainingGoal,
   TrainingHistoryData,
@@ -18,6 +20,15 @@ export const PlanPolicySchema = Schema.Struct({
 export type PlanPolicy = typeof PlanPolicySchema.Type;
 
 export const PlanViolationSchema = Schema.TaggedUnion({
+  PhaseRampTooSteep: {
+    allowedMinutes: Schema.Int,
+    phase: Schema.String,
+    receivedMinutes: Schema.Int,
+  },
+  PhasesDontCoverPlan: {
+    expectedWeeks: Schema.Int,
+    gapOrOverlapAt: Schema.Int,
+  },
   RampTooSteep: {
     allowedMinutes: Schema.Int,
     receivedMinutes: Schema.Int,
@@ -32,8 +43,14 @@ export const PlanViolationSchema = Schema.TaggedUnion({
   WrongWeekCount: { expected: Schema.Int, received: Schema.Int },
 });
 
-const { RampTooSteep, TooManyTrainingDays, WeeksOutOfOrder, WrongWeekCount } =
-  PlanViolationSchema.cases;
+const {
+  PhaseRampTooSteep,
+  PhasesDontCoverPlan,
+  RampTooSteep,
+  TooManyTrainingDays,
+  WeeksOutOfOrder,
+  WrongWeekCount,
+} = PlanViolationSchema.cases;
 
 export type PlanViolation = typeof PlanViolationSchema.Type;
 
@@ -72,6 +89,68 @@ export const baselineWeeklyMinutes = (
   );
 };
 
+export const detailedWeekCount = (goal: TrainingGoal) =>
+  Math.min(goal.weeks, MAX_DETAILED_WEEKS);
+
+export const phaseAllowedMinutes = (
+  baseline: number,
+  policy: PlanPolicy,
+  toWeek: number
+) => Math.floor(baseline * (1 + policy.rampRatio) ** toWeek);
+
+const firstCoverageBreak = (
+  phases: readonly PlanPhase[],
+  weeks: number
+): number | undefined => {
+  let next = 1;
+
+  for (const phase of phases) {
+    if (phase.fromWeek !== next || phase.toWeek < phase.fromWeek) {
+      return Math.min(next, phase.fromWeek);
+    }
+
+    next = phase.toWeek + 1;
+  }
+
+  return next === weeks + 1 ? undefined : Math.min(next, weeks + 1);
+};
+
+const phaseViolations = (
+  phases: readonly PlanPhase[],
+  goal: TrainingGoal,
+  baseline: number,
+  policy: PlanPolicy
+): PlanViolation[] => {
+  const breakAt = firstCoverageBreak(phases, goal.weeks);
+
+  const coverage =
+    breakAt === undefined
+      ? []
+      : [
+          PhasesDontCoverPlan.make({
+            expectedWeeks: goal.weeks,
+            gapOrOverlapAt: breakAt,
+          }),
+        ];
+
+  return [
+    ...coverage,
+    ...phases.flatMap((phase) => {
+      const allowed = phaseAllowedMinutes(baseline, policy, phase.toWeek);
+
+      return phase.weeklyMinutes.high > allowed
+        ? [
+            PhaseRampTooSteep.make({
+              allowedMinutes: allowed,
+              phase: phase.name,
+              receivedMinutes: phase.weeklyMinutes.high,
+            }),
+          ]
+        : [];
+    }),
+  ];
+};
+
 export const checkPlan = (
   draft: PlanDraft,
   goal: TrainingGoal,
@@ -80,16 +159,19 @@ export const checkPlan = (
 ): readonly PlanViolation[] => {
   const violations: PlanViolation[] = [];
 
-  if (draft.weeks.length !== goal.weeks) {
+  const expectedWeeks = detailedWeekCount(goal);
+
+  if (draft.weeks.length !== expectedWeeks) {
     violations.push(
       WrongWeekCount.make({
-        expected: goal.weeks,
+        expected: expectedWeeks,
         received: draft.weeks.length,
       })
     );
   }
 
-  let peak = baselineWeeklyMinutes(history, goal, policy);
+  const baseline = baselineWeeklyMinutes(history, goal, policy);
+  let peak = baseline;
 
   for (const [index, week] of draft.weeks.entries()) {
     if (week.week !== index + 1) {
@@ -124,5 +206,8 @@ export const checkPlan = (
     peak = Math.max(peak, Math.min(minutes, allowed));
   }
 
-  return violations;
+  return [
+    ...violations,
+    ...phaseViolations(draft.phases, goal, baseline, policy),
+  ];
 };

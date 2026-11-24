@@ -263,14 +263,14 @@ export const planMachine = setupEffect({
     saving: {
       invoke: {
         input: ({ context }) => ({
-          draft: context.draft ?? { rationale: "", weeks: [] },
+          draft: context.draft ?? { phases: [], rationale: "", weeks: [] },
           record: context.record,
         }),
         onDone: ({ context }) => ({
           context: {
             ...context,
             outcome: planOutcome.Ready({
-              draft: context.draft ?? { rationale: "", weeks: [] },
+              draft: context.draft ?? { phases: [], rationale: "", weeks: [] },
             }),
           },
           target: "ready",

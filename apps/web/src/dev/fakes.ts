@@ -1,11 +1,6 @@
 import { NodeServices } from "@effect/platform-node";
-import { Coach, TrainingHistory } from "@rat-stack/core";
-import type {
-  PlanDraft,
-  PlanWeek,
-  TrainingGoal,
-  TrainingHistoryData,
-} from "@rat-stack/core/contracts";
+import { TrainingHistory } from "@rat-stack/core";
+import type { TrainingHistoryData } from "@rat-stack/core/contracts";
 import { TrainingHistorySchema } from "@rat-stack/core/contracts";
 import {
   Context,
@@ -121,77 +116,5 @@ export const devTrainingHistoryLayer = Layer.effect(
             }),
         }),
     });
-  })
-);
-
-const WEEKLY_GROWTH = 0.08;
-
-const DELOAD_EVERY = 4;
-
-const DELOAD_RATIO = 0.8;
-
-const LONG_SHARE = 0.35;
-
-const sessionsFor = (minutes: number, days: number): PlanWeek["sessions"] => {
-  const long = days >= 3 ? Math.floor(minutes * LONG_SHARE) : 0;
-  const easyDays = long > 0 ? days - 1 : days;
-  const easyTotal = minutes - long;
-  const base = Math.floor(easyTotal / easyDays);
-
-  const easy = Array.from({ length: easyDays }, (_, index) => ({
-    day: index * 2 + 1 > 6 ? index + 1 : index * 2 + 1,
-    description: "Conversational pace, nose-breathing effort",
-    durationMinutes: Math.max(5, base),
-    kind: "easy" as const,
-    sport: "run" as const,
-  }));
-
-  return long > 0
-    ? [
-        ...easy,
-        {
-          day: 7,
-          description: "Long run, keep it relaxed",
-          durationMinutes: long,
-          kind: "long" as const,
-          sport: "run" as const,
-        },
-      ]
-    : easy;
-};
-
-export const templateDraft = (
-  goal: TrainingGoal,
-  baselineMinutes: number
-): PlanDraft => {
-  let peak = baselineMinutes;
-  const weeks: PlanWeek[] = [];
-
-  for (let week = 1; week <= goal.weeks; week += 1) {
-    const deload = week % DELOAD_EVERY === 0;
-
-    const minutes = Math.floor(
-      deload ? peak * DELOAD_RATIO : peak * (1 + WEEKLY_GROWTH)
-    );
-
-    weeks.push({
-      focus: deload ? "Recovery week" : "Build aerobic volume",
-      sessions: sessionsFor(minutes, goal.daysPerWeek),
-      week,
-    });
-    peak = Math.max(peak, minutes);
-  }
-
-  return {
-    rationale: `Template plan from a ${baselineMinutes}-minute weekly baseline. Development coach only; the real coach replaces it.`,
-    weeks,
-  };
-};
-
-export const devCoachLayer = Layer.succeed(
-  Coach,
-  Coach.of({
-    draft: ({ baselineMinutes, goal }) =>
-      Effect.succeed(templateDraft(goal, baselineMinutes)),
   })
 );

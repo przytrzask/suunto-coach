@@ -88,3 +88,58 @@ export const chip = {
   idle: `${chipBase} bg-background hover:bg-accent hover:text-accent-foreground`,
   selected: `${chipBase} border-primary bg-primary text-primary-foreground`,
 };
+
+export const chat = "my-6 grid gap-3";
+
+export const chatEntry = {
+  athlete: "grid max-w-[85%] justify-self-end",
+  coach: "grid max-w-[85%] justify-self-start gap-2",
+};
+
+export const who = "text-xs text-muted-foreground";
+
+export const bubble = {
+  athlete:
+    "rounded-lg bg-primary px-3.5 py-2.5 text-[0.9375rem] leading-normal text-primary-foreground",
+  coach:
+    "rounded-lg bg-muted px-3.5 py-2.5 text-[0.9375rem] leading-normal text-foreground",
+};
+
+export const block = "grid gap-3 rounded-lg border bg-background p-3 shadow-xs";
+
+export const blockInactive = `${block} opacity-55`;
+
+export const blockLabel = "text-[0.8125rem] font-medium";
+
+export const choices = "flex flex-wrap gap-2";
+
+export const row = "flex flex-wrap items-center gap-2";
+
+const smallButtonBase = `inline-flex cursor-pointer items-center justify-center rounded-md border px-3 py-1.5 text-sm font-medium shadow-xs transition-colors disabled:pointer-events-none ${focusRing}`;
+
+export const smallButton = {
+  idle: `${smallButtonBase} bg-background hover:bg-accent hover:text-accent-foreground`,
+  primary: `${smallButtonBase} border-primary bg-primary text-primary-foreground hover:bg-primary/90`,
+};
+
+export const stepper =
+  "inline-flex items-center rounded-md border shadow-xs [&>button]:size-9 [&>button]:cursor-pointer [&>button]:text-lg";
+
+export const stepperValue = "min-w-12 text-center font-semibold tabular-nums";
+
+export const summary =
+  "m-0 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1.5 text-sm [&>dt]:text-muted-foreground [&>dd]:m-0 [&>dd]:font-medium";
+
+export const status = "text-sm text-muted-foreground";
+
+export const composer =
+  "sticky bottom-0 flex gap-2 border-t bg-background py-3";
+
+export const note = "text-xs text-muted-foreground";
+
+export const connectCard =
+  "my-6 grid justify-items-center gap-3 rounded-lg border p-6 text-center shadow-xs";
+
+export const connectTitle = "text-lg font-semibold";
+
+export const connectText = "text-sm text-muted-foreground";

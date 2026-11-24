@@ -1,30 +1,77 @@
 import { describe, expect, it } from "@effect/vitest";
-import { TrainingHistory } from "@rat-stack/core";
-import { AthleteIdSchema } from "@rat-stack/core/contracts";
+import { toRpcGroup } from "@rat-stack/capability/rpc-group";
+import {
+  Coach,
+  CoachChatConfig,
+  PlanRuns,
+  TrainingHistory,
+  memoryPlanStoreLayer,
+} from "@rat-stack/core";
+import { AthleteIdSchema, coachingContracts } from "@rat-stack/core/contracts";
 import {
   SuuntoConfig,
   memorySuuntoVaultLayer,
   suuntoLayer,
 } from "@rat-stack/suunto";
 import { ISSUER, MCP_URL, makeFakeSuunto } from "@rat-stack/suunto/testing";
-import { Effect, Layer, Logger, Redacted, Schema } from "effect";
+import { Effect, Layer, Logger, Redacted, Schema, Stream } from "effect";
+import * as LanguageModel from "effect/ai/LanguageModel";
 import * as Aead from "effect/crypto/Aead";
 import * as Digest from "effect/crypto/Digest";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Base64Url from "effect/encoding/Base64Url";
 import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
+import { RpcClient, RpcSerialization } from "effect/rpc";
 import { TestClock } from "effect/testing";
 
 import type { BackendServices } from "../src/backend.js";
 import { ATHLETE_COOKIE, handleBackend } from "../src/backend.js";
-import { unconfiguredLayer } from "../src/unconfigured.js";
 
 const SITE = "https://coach.test";
 
 const crypto = Layer.mergeAll(Aead.layerWebCrypto, Digest.layerWebCrypto).pipe(
   Layer.provideMerge(SecureRandom.layerWebCrypto)
+);
+
+const athleteCookie = (response: Response) =>
+  /sc_athlete=(?<id>[^;]+)/u.exec(response.headers.get("set-cookie") ?? "")
+    ?.groups?.id;
+
+const COACH_TEXT = "Tell me about the race you have in mind.";
+
+const usage = { inputTokens: {}, outputTokens: {} };
+
+const scriptedModelLayer = Layer.effect(
+  LanguageModel.LanguageModel,
+  LanguageModel.make({
+    generateText: (options) =>
+      Effect.succeed(
+        options.responseFormat.type === "json"
+          ? [
+              {
+                text: JSON.stringify({ kind: "answer", text: COACH_TEXT }),
+                type: "text" as const,
+              },
+              { reason: "stop" as const, type: "finish" as const, usage },
+            ]
+          : [{ reason: "stop" as const, type: "finish" as const, usage }]
+      ),
+    streamText: () => Stream.die("the backend never streams a coach turn"),
+  })
+);
+
+const planAdapters = Layer.mergeAll(
+  memoryPlanStoreLayer,
+  scriptedModelLayer,
+  Layer.succeed(
+    Coach,
+    Coach.of({ draft: () => Effect.die("backend tests never draft a plan") })
+  ),
+  Layer.succeed(PlanRuns, PlanRuns.of({ start: () => Effect.void }))
 );
 
 const harness = Effect.gen(function* makeHarness() {
@@ -34,7 +81,15 @@ const harness = Effect.gen(function* makeHarness() {
 
   const services = yield* Effect.context<BackendServices>().pipe(
     Effect.provide(
-      Layer.mergeAll(suuntoLayer, unconfiguredLayer).pipe(
+      Layer.mergeAll(
+        suuntoLayer,
+        planAdapters,
+        CoachChatConfig.configLayer({
+          maxMessages: 50,
+          maxSteps: 4,
+          turnTimeoutSeconds: 30,
+        })
+      ).pipe(
         Layer.provide(memorySuuntoVaultLayer),
         Layer.provide(Layer.succeed(HttpClient.HttpClient, fake.client)),
         Layer.provide(
@@ -77,12 +132,60 @@ const harness = Effect.gen(function* makeHarness() {
       Effect.orDie
     );
 
-  return { connected, fake, send };
-});
+  const backendClient = (cookie: string) =>
+    HttpClient.make((request) =>
+      HttpClientRequest.toWeb(
+        HttpClientRequest.setHeader(
+          request,
+          "cookie",
+          `${ATHLETE_COOKIE}=${cookie}`
+        )
+      ).pipe(
+        Effect.orDie,
+        Effect.flatMap((web) =>
+          handleBackend(services).pipe(
+            Effect.provideService(
+              HttpServerRequest.HttpServerRequest,
+              HttpServerRequest.fromWeb(web)
+            )
+          )
+        ),
+        Effect.map((response) =>
+          HttpClientResponse.fromWeb(
+            request,
+            HttpServerResponse.toWeb(response)
+          )
+        )
+      )
+    );
 
-const athleteCookie = (response: Response) =>
-  /sc_athlete=(?<id>[^;]+)/u.exec(response.headers.get("set-cookie") ?? "")
-    ?.groups?.id;
+  const rpcAs = (cookie: string) =>
+    RpcClient.make(toRpcGroup(coachingContracts).group).pipe(
+      Effect.provide(
+        RpcClient.layerProtocolHttp({ url: `${SITE}/rpc` }).pipe(
+          Layer.provide([
+            Layer.succeed(HttpClient.HttpClient, backendClient(cookie)),
+            RpcSerialization.layerJson,
+          ])
+        )
+      )
+    );
+
+  const connect = Effect.fn("connect")(function* connect() {
+    const start = yield* send("/suunto/connect");
+    const athlete = athleteCookie(start) ?? "";
+    const grant = yield* fake.approve(start.headers.get("location") ?? "");
+
+    yield* send(
+      `/suunto/callback?${new URLSearchParams({ ...grant }).toString()}`,
+      athlete
+    );
+
+    return athlete;
+  });
+
+  return { connect, connected, fake, rpcAs, send };
+});
 
 describe("backend Suunto routes", () => {
   it.effect(
@@ -171,5 +274,27 @@ describe("backend Suunto routes", () => {
       expect(response.headers.get("location")).toBe("/?suunto=denied");
       expect((yield* fake.state).tokenCalls).toBe(0);
     })
+  );
+});
+
+describe("backend /rpc", () => {
+  it.effect("answers coachTurn as the athlete named by the cookie", () =>
+    Effect.gen(function* coachTurnOverRpc() {
+      const { connect, rpcAs, send } = yield* harness;
+
+      const athlete = yield* connect();
+      const stranger = athleteCookie(yield* send("/suunto/connect")) ?? "";
+
+      const turn = { transcript: [] };
+
+      const reply = yield* (yield* rpcAs(athlete)).coachTurn(turn);
+
+      const refusal = yield* (yield* rpcAs(stranger))
+        .coachTurn(turn)
+        .pipe(Effect.flip);
+
+      expect(reply).toStrictEqual({ kind: "answer", text: COACH_TEXT });
+      expect(refusal._tag).toBe("SuuntoNotConnected");
+    }).pipe(Effect.scoped)
   );
 });

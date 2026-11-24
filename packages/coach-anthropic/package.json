@@ -11,13 +11,14 @@
     }
   },
   "scripts": {
-    "typecheck": "effect-tsrs diagnostics --project tsconfig.json --strict --type-check",
-    "typecheck:tsc": "tsc --noEmit -p tsconfig.json",
-    "typecheck:fast": "tsrs --noEmit -p tsconfig.json",
+    "typecheck": "effect-tsrs diagnostics --project tsconfig.json --strict --type-check && effect-tsrs diagnostics --project eval/tsconfig.json --strict --type-check",
+    "typecheck:tsc": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p eval/tsconfig.json",
+    "typecheck:fast": "tsrs --noEmit -p tsconfig.json && tsrs --noEmit -p eval/tsconfig.json",
     "test": "vitest run",
     "build": "tsc -p tsconfig.build.json",
     "check": "pnpm run typecheck",
-    "pretest": "pnpm run --silent build"
+    "pretest": "pnpm run --silent build",
+    "eval": "node eval/run.ts"
   },
   "dependencies": {
     "@effect/ai-anthropic": "4.1.2",
@@ -25,6 +26,7 @@
     "effect": "4.1.2"
   },
   "devDependencies": {
+    "@effect/platform-node": "4.1.2",
     "@effect/vitest": "4.1.2",
     "@types/node": "24.19.2",
     "typescript": "7.0.2",
