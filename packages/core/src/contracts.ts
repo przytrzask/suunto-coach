@@ -155,7 +155,9 @@ export const trainingSummaryContract = defineContract("trainingSummary", {
   input: Schema.Struct({
     weeks: Schema.Int.check(
       Schema.isBetween({ maximum: SUMMARY_MAX_WEEKS, minimum: 1 })
-    ).annotate({ description: "How many recent weeks to sum, ending today" }),
+    ).annotate({
+      description: `How many recent weeks to sum, ending today: 1 to ${SUMMARY_MAX_WEEKS}`,
+    }),
   }),
   output: TrainingSummarySchema,
 });

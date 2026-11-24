@@ -20,37 +20,50 @@ const toolFor = <
   Input extends InputSchema,
   Output extends PlainSchema,
   Failure extends PlainSchema,
+  Mode extends Tool.FailureMode,
 >(
   name: Name,
   description: string,
   input: Input,
   output: Output,
   failure: Failure,
-  needsApproval: boolean
+  needsApproval: boolean,
+  failureMode: Mode
 ) =>
   Tool.make(name, {
     description,
     failure,
+    failureMode,
     needsApproval,
     parameters: input,
     success: output,
   });
 
-export type ToolOf<C> = ReturnType<
-  typeof toolFor<NameOf<C>, InputOf<C>, OutputOf<C>, FailureOf<C>>
+export type ToolOf<C, Mode extends Tool.FailureMode = "error"> = ReturnType<
+  typeof toolFor<NameOf<C>, InputOf<C>, OutputOf<C>, FailureOf<C>, Mode>
 >;
 
-export type ToolsOf<Caps extends readonly AnyCapability[]> = {
-  readonly [C in Caps[number] as NameOf<C>]: ToolOf<C>;
+export type ToolsOf<
+  Caps extends readonly AnyCapability[],
+  Mode extends Tool.FailureMode = "error",
+> = {
+  readonly [C in Caps[number] as NameOf<C>]: ToolOf<C, Mode>;
 };
+
+export interface ToolkitOptions<Mode extends Tool.FailureMode> {
+  readonly failureMode: Mode;
+}
 
 export type RequirementsOf<Caps extends readonly AnyCapability[]> =
   CapabilityRequirementsOf<Caps[number]>;
 
-export interface ToolkitProjection<Caps extends readonly AnyCapability[]> {
-  readonly toolkit: Toolkit.Toolkit<ToolsOf<Caps>>;
+export interface ToolkitProjection<
+  Caps extends readonly AnyCapability[],
+  Mode extends Tool.FailureMode = "error",
+> {
+  readonly toolkit: Toolkit.Toolkit<ToolsOf<Caps, Mode>>;
   readonly layer: Layer.Layer<
-    Tool.HandlersFor<ToolsOf<Caps>>,
+    Tool.HandlersFor<ToolsOf<Caps, Mode>>,
     never,
     RequirementsOf<Caps>
   >;
@@ -65,25 +78,30 @@ const emptyObjectJsonSchema = {
 const hasNoInputFields = (contract: AnyCapability["contract"]) =>
   Object.keys(contract.input.fields).length === 0;
 
-const emptyInputTool = (contract: AnyCapability["contract"]): Tool.Any =>
+const emptyInputTool = (
+  contract: AnyCapability["contract"],
+  failureMode: Tool.FailureMode
+): Tool.Any =>
   Tool.dynamic(contract.name, {
     description: contract.description,
     failure: failureSchemaOf(contract),
+    failureMode,
     needsApproval: contract.needsApproval,
     parameters: emptyObjectJsonSchema,
     success: contract.output,
   });
 
-const toTool = ({ contract }: AnyCapability) => {
+const toTool = ({ contract }: AnyCapability, failureMode: Tool.FailureMode) => {
   const tool = hasNoInputFields(contract)
-    ? emptyInputTool(contract)
+    ? emptyInputTool(contract, failureMode)
     : toolFor(
         contract.name,
         contract.description,
         contract.input,
         contract.output,
         failureSchemaOf(contract),
-        contract.needsApproval
+        contract.needsApproval,
+        failureMode
       );
 
   return tool
@@ -93,13 +111,22 @@ const toTool = ({ contract }: AnyCapability) => {
     .annotate(Tool.OpenWorld, contract.annotations.openWorld);
 };
 
-export const toToolkit = <const Caps extends readonly AnyCapability[]>(
-  capabilities: Caps
-): ToolkitProjection<Caps> => {
-  const made: unknown = Toolkit.make(...capabilities.map(toTool));
-  // SAFETY: `Toolkit.make` is variadic over a tuple of tools; the tuple type is recovered by `ToolsOf<Caps>`, which `map` over the runtime array cannot carry. One cast at this boundary keeps every caller fully typed.
+export const toToolkit = <
+  const Caps extends readonly AnyCapability[],
+  Mode extends Tool.FailureMode = "error",
+>(
+  capabilities: Caps,
+  options?: ToolkitOptions<Mode>
+): ToolkitProjection<Caps, Mode> => {
+  const failureMode = options?.failureMode ?? "error";
+
+  const made: unknown = Toolkit.make(
+    ...capabilities.map((capability) => toTool(capability, failureMode))
+  );
+
+  // SAFETY: `Toolkit.make` is variadic over a tuple of tools; the tuple type, including each tool's `failureMode`, is recovered by `ToolsOf<Caps, Mode>`, which `map` over the runtime array cannot carry. One cast at this boundary keeps every caller fully typed.
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- projection boundary recovers the tool tuple type that map cannot carry.
-  const toolkit = made as Toolkit.Toolkit<ToolsOf<Caps>>;
+  const toolkit = made as Toolkit.Toolkit<ToolsOf<Caps, Mode>>;
 
   const layer = toolkit.toLayer(
     Effect.gen(function* buildHandlers() {
@@ -136,9 +163,9 @@ export const toToolkit = <const Caps extends readonly AnyCapability[]>(
               run(parameters).pipe(Effect.provideContext(context));
       }
 
-      // SAFETY: same boundary as the toolkit cast: the record is keyed by the capabilities' names, which is exactly `HandlersFrom<ToolsOf<Caps>>`.
-      // oxlint-disable-next-line typescript/no-unsafe-type-assertion, anti-slop/no-chained-type-assertions -- projection boundary: the record keyed by capability names is HandlersFrom<ToolsOf<Caps>>.
-      return handlers as unknown as Toolkit.HandlersFrom<ToolsOf<Caps>>;
+      // SAFETY: same boundary as the toolkit cast: the record is keyed by the capabilities' names, which is exactly `HandlersFrom<ToolsOf<Caps, Mode>>`.
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion, anti-slop/no-chained-type-assertions -- projection boundary: the record keyed by capability names is HandlersFrom<ToolsOf<Caps, Mode>>.
+      return handlers as unknown as Toolkit.HandlersFrom<ToolsOf<Caps, Mode>>;
     })
   );
 

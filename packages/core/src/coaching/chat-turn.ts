@@ -16,9 +16,6 @@ import {
 } from "./errors.js";
 import { CurrentAthlete, TrainingHistory } from "./ports.js";
 
-const toolFailure = (cause: unknown) =>
-  new CoachUnavailable({ cause, phase: "request" });
-
 export const runTurn = Effect.fn("runTurn")(
   function* runTurn(input: CoachTurnInput) {
     const config = yield* CoachChatConfig;
@@ -61,12 +58,7 @@ export const runTurn = Effect.fn("runTurn")(
 
       return yield* effect.pipe(
         Effect.provide(coachTools.layer),
-        Effect.catchTags({
-          AiError: (error) => Effect.fail(coachFailure(error)),
-          PlanStoreUnavailable: (error) => Effect.fail(toolFailure(error)),
-          TrainingHistoryUnavailable: (error) =>
-            Effect.fail(toolFailure(error)),
-        }),
+        Effect.catchTag("AiError", (error) => Effect.fail(coachFailure(error))),
         Effect.timeoutOrElse({
           duration: Duration.seconds(config.turnTimeoutSeconds),
           orElse: () =>

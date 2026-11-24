@@ -23,4 +23,5 @@ A chat replaced the five-field goal form. RPC has no streaming, and a Worker req
 ## Consequences
 
 - Truncating the transcript resets the message limit. That only resets the athlete's own chat and is accepted until sign-in.
-- A turn takes about 10 s with tools. A tool call that fails parameter validation currently ends the turn as `CoachUnavailable`.
+- A turn takes about 10 s with tools.
+- The coach's tools use `failureMode: "return"` (`toToolkit(caps, { failureMode })`). Invalid parameters and tool failures, such as Suunto being down, go back to Claude as the tool result, so it can correct the call or answer without the data. Only model errors and the timeout end a turn as `CoachUnavailable`. MCP and code mode keep the default `"error"`.

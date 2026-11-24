@@ -95,6 +95,7 @@ export {
 
 export {
   toToolkit,
+  type ToolkitOptions,
   type ToolkitProjection,
   type ToolsOf,
 } from "./to-toolkit.js";

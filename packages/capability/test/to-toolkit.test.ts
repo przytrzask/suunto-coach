@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Effect, Layer } from "effect";
+import { Effect, Layer, Stream } from "effect";
 import { McpServer } from "effect/ai";
 
 import { Approval, toToolkit } from "../src/index.js";
@@ -190,5 +190,39 @@ describe("toToolkit", () => {
 
       expect(allowed.structuredContent).toEqual({ ok: true });
     })
+  );
+
+  it.effect(
+    "fails the call on invalid input by default, and returns the failure as the tool result when asked",
+    () =>
+      Effect.gen(function* failureModes() {
+        const invalidInputs = [
+          { mode: "fast" as const, values: [] },
+          { mode: "slow" as const, values: ["one", "two", "three", "four"] },
+        ];
+
+        const failing = yield* checkedInputProjection.toolkit.pipe(
+          Effect.provide(checkedInputProjection.layer)
+        );
+
+        const returning = toToolkit([checkedInput], { failureMode: "return" });
+
+        const returned = yield* returning.toolkit.pipe(
+          Effect.provide(returning.layer)
+        );
+
+        for (const input of invalidInputs) {
+          const failed = yield* failing
+            .handle("checkedInput", input)
+            .pipe(Effect.flatMap(Stream.runCollect), Effect.exit);
+
+          const results = yield* returned
+            .handle("checkedInput", input)
+            .pipe(Effect.flatMap(Stream.runCollect));
+
+          expect(failed._tag).toBe("Failure");
+          expect(results.map((result) => result.isFailure)).toEqual([true]);
+        }
+      })
   );
 });

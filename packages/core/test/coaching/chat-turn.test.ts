@@ -26,6 +26,7 @@ import {
 import {
   ChatLimitReached,
   CoachUnavailable,
+  TrainingHistoryUnavailable,
 } from "../../src/coaching/errors.js";
 import { memoryPlanStoreLayer } from "../../src/coaching/memory-plan-store.js";
 import { CurrentAthlete, TrainingHistory } from "../../src/coaching/ports.js";
@@ -34,7 +35,12 @@ import { AthleteIdSchema } from "../../src/coaching/training.js";
 
 const TIMEOUT_SECONDS = 30;
 
-const Step = Schema.Literals(["listPlans", "trainingSummary", "answer"]);
+const Step = Schema.Literals([
+  "listPlans",
+  "trainingSummary",
+  "badSummary",
+  "answer",
+]);
 
 const Final = Schema.Literals(["plain", "goal", "badGoal", "notJson"]);
 
@@ -44,6 +50,7 @@ const ScenarioSchema = Schema.Struct({
   entries: Schema.Array(EntryKind).check(Schema.isMaxLength(24)),
   final: Final,
   hasMessage: Schema.Boolean,
+  historyDown: Schema.Boolean,
   maxMessages: Schema.Int.check(Schema.isBetween({ maximum: 12, minimum: 1 })),
   maxSteps: Schema.Int.check(Schema.isBetween({ maximum: 5, minimum: 1 })),
   silent: Schema.Boolean,
@@ -156,6 +163,15 @@ const model = (scenario: Scenario): Expected => {
 
 const usage = { inputTokens: {}, outputTokens: {} };
 
+const paramsFor: Record<
+  Exclude<typeof Step.Type, "answer">,
+  { readonly weeks?: number }
+> = {
+  badSummary: { weeks: 40 },
+  listPlans: {},
+  trainingSummary: { weeks: 4 },
+};
+
 interface Call {
   readonly format: string;
   readonly prompt: Prompt.Prompt;
@@ -196,8 +212,8 @@ const scriptedModel = (scenario: Scenario, calls: Ref.Ref<readonly Call[]>) =>
                 : [
                     {
                       id: `call-${index}`,
-                      name: step,
-                      params: step === "trainingSummary" ? { weeks: 4 } : {},
+                      name: step === "badSummary" ? "trainingSummary" : step,
+                      params: paramsFor[step],
                       type: "tool-call",
                     },
                     { reason: "tool-calls", type: "finish", usage },
@@ -209,14 +225,22 @@ const scriptedModel = (scenario: Scenario, calls: Ref.Ref<readonly Call[]>) =>
     })
   );
 
-const history = Layer.succeed(
-  TrainingHistory,
-  TrainingHistory.of({
-    connected: () => Effect.succeed(true),
-    recent: (_athlete, window) =>
-      Effect.succeed({ from: window.from, to: window.to, workouts: [] }),
-  })
-);
+const history = (down: boolean) =>
+  Layer.succeed(
+    TrainingHistory,
+    TrainingHistory.of({
+      connected: () => Effect.succeed(true),
+      recent: (_athlete, window) =>
+        down
+          ? Effect.fail(
+              new TrainingHistoryUnavailable({
+                cause: "Suunto is down",
+                phase: "call",
+              })
+            )
+          : Effect.succeed({ from: window.from, to: window.to, workouts: [] }),
+    })
+  );
 
 const services = (scenario: Scenario, calls: Ref.Ref<readonly Call[]>) =>
   Layer.mergeAll(
@@ -227,7 +251,7 @@ const services = (scenario: Scenario, calls: Ref.Ref<readonly Call[]>) =>
       turnTimeoutSeconds: TIMEOUT_SECONDS,
     }),
     memoryPlanStoreLayer.pipe(Layer.provide(SecureRandom.layerWebCrypto)),
-    history,
+    history(scenario.historyDown),
     Layer.succeed(
       CurrentAthlete,
       Schema.decodeSync(AthleteIdSchema)("athlete-1")
