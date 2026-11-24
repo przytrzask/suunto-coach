@@ -14,6 +14,7 @@ const services = Layer.mergeAll(
   Layer.succeed(AuthProviders, {}),
   ConfigProvider.layer(
     ConfigProvider.fromUnknown({
+      ANTHROPIC_API_KEY: "provider-coverage-key",
       SUUNTO_TOKEN_KEY: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
     })
   ),
@@ -32,8 +33,15 @@ it.effect(
       const compiled = yield* stack.pipe(Effect.provide(services));
       const resources = Object.values(compiled.resources);
 
-      expect(resources.map((resource) => resource.Type).toSorted()).toContain(
-        "Cloudflare.Worker"
+      expect(resources.map((resource) => resource.FQN)).toEqual(
+        expect.arrayContaining([
+          "RpcBackend",
+          "plans-d1",
+          "plan-runs",
+          "plan-runs-dead",
+          "RpcBackend/plan-runsConsumer",
+          "RpcBackend/plan-runs-deadConsumer",
+        ])
       );
 
       for (const resource of resources) {

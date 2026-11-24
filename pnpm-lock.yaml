@@ -273,9 +273,15 @@ importers:
       '@rat-stack/capability':
         specifier: workspace:*
         version: link:../../packages/capability
+      '@rat-stack/coach-anthropic':
+        specifier: workspace:*
+        version: link:../../packages/coach-anthropic
       '@rat-stack/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@rat-stack/plans':
+        specifier: workspace:*
+        version: link:../../packages/plans
       '@rat-stack/suunto':
         specifier: workspace:*
         version: link:../../packages/suunto
