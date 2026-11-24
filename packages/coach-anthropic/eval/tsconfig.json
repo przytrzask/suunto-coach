@@ -1,0 +1,22 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+    "plugins": [
+      {
+        "name": "@effect/language-service",
+        "allowedUnstableApis": [
+          "@effect/ai-anthropic/AnthropicClient",
+          "@effect/ai-anthropic/AnthropicLanguageModel",
+          "@effect/platform-node/NodeRuntime",
+          "effect/ai/AiError",
+          "effect/ai/LanguageModel",
+          "effect/crypto/SecureRandom",
+          "effect/http/FetchHttpClient"
+        ]
+      }
+    ]
+  },
+  "include": ["*.ts"]
+}

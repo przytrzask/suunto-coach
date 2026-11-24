@@ -2,6 +2,14 @@
 
 Follow [ship](/skills/ship) for the release procedure. This reference owns rat-stack's deployment commands and recovery details.
 
+## Before a staging deploy
+
+This repo deploys the `SuuntoCoach` Stack with `pnpm infra:plan` and `pnpm infra:deploy`, not the `deploy:*` driver below.
+
+1. Run `pnpm turbo run check test build`.
+2. Run `pnpm eval:coach`. It sends 40 chat turns to the real coach model through `runTurn` and needs `ANTHROPIC_API_KEY` in `.env.local`. It exits 1 below 95%. Read the `FAIL` rows before tuning `COACH_CHAT_SYSTEM` in `packages/core/src/coaching/chat-prompt.ts`. The eval stays out of `test`, `check`, and lefthook.
+3. Run `pnpm infra:plan`, then `pnpm infra:deploy` once the plan shows only the intended diff.
+
 ## Commands
 
 - `pnpm deploy:plan --profile <profile>` builds all workspace outputs, then reads and classifies the `prod` plan.

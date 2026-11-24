@@ -13,6 +13,7 @@
     "cli": "turbo run build --filter=@rat-stack/cli && node apps/cli/dist/cli.js",
     "dev": "turbo run build --filter=@rat-stack/web^... && varlock run -- pnpm --filter @rat-stack/web dev",
     "env:check": "varlock load",
+    "eval:coach": "turbo run build --filter=@rat-stack/coach-anthropic... && varlock run -- pnpm --filter @rat-stack/coach-anthropic eval",
     "fix": "ultracite fix && oxfmt .",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
