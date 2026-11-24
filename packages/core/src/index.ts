@@ -89,6 +89,8 @@ export { CoachingConfig } from "./coaching/coaching-config.js";
 
 export { localPlanRunsLayer } from "./coaching/local-plan-runs.js";
 
+export { planRunSettings, runPlan } from "./coaching/plan-run.js";
+
 export { memoryPlanStoreLayer } from "./coaching/memory-plan-store.js";
 
 export {
