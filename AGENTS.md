@@ -174,6 +174,17 @@ A child project replaces this section on day one with its own architecture. Reco
 - `apps/cli/src/surfaces.ts` and `apps/cli/src/learn-surfaces.ts` are the only places projections are instantiated; `learn-surfaces.ts` stays devtools-free because the published `ratstack` bin imports it. `apps/cli/src/command.ts` maps them to subcommands; `apps/cli/src/cli.ts` is the composition root that provides `FileInspector` and `NodeServices`, and `apps/cli/src/ratstack.ts` is the composition root for the `ratstack` bin. Both share `learn-layer.ts`.
 - The [README's Keep or cut section](./README.md#keep-or-cut) lists what to delete per surface.
 
+## Coaching gotchas
+
+Decisions and their reasons live in [`docs/adr/`](./docs/adr/README.md). These traps cost time once:
+
+- The Anthropic codec rewrites `Schema.NonEmptyArray` (a tuple with a rest element) into a shape Claude never sends. In any schema the model returns, use `Schema.Array(...).check(Schema.isMinLength(1))`.
+- `generateObject` with a toolkit fails on a tool step. `runTurn` uses `generateText` for tool steps and `generateObject(CoachReplySchema)` without tools to close.
+- Scripts that import `@rat-stack/core` read `packages/core/dist`; build first (`pnpm dev` and `pnpm eval:coach` do). Anything needing `ANTHROPIC_API_KEY` runs under `varlock run`.
+- `coachTurn` logs failure tag and phase only, never chat content.
+- The e2e tests share one dev backend with global Suunto state: one worker, `pnpm --filter @rat-stack/web test:e2e`, key required.
+- Staging deploys need `--stage prod` and `varlock run`; see `skills/ship/references/project.md`.
+
 ## Wiki writing
 
 Follow [write-a-wiki-page](/skills/write-a-wiki-page) for prose, visuals, code excerpts, and content-build diagnostics.
