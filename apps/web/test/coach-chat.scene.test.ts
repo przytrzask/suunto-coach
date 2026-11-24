@@ -74,7 +74,7 @@ const coach = (reply: CoachReply) => ChatEntry.Coach({ reply });
 
 const gotTurn = (reply: CoachReply) => ChatMessage.ReceivedReply({ reply });
 
-const failedTurn = (reason: "limit" | "unavailable") =>
+const failedTurn = (reason: "limit" | "timeout" | "unavailable") =>
   ChatMessage.FailedTurn({ reason });
 
 const pending: PlanRecord = {
@@ -208,6 +208,17 @@ describe("coach chat", () => {
     );
   });
 
+  test("says it ran out of time only when the turn timed out", () => {
+    scene(
+      { update, view },
+      given(withEntries([coach(distanceQuestion)])),
+      click(role("button", { name: "70.3" })),
+      Command.resolve(SendTurn, failedTurn("timeout")),
+      expect(role("alert")).toContainText("I didn't answer in time."),
+      expect(role("button", { name: "Try again" })).toExist()
+    );
+  });
+
   test("retries a turn that failed with the same input", () => {
     const input = {
       message: "Frankfurt, 5 July 2027",
@@ -223,7 +234,7 @@ describe("coach chat", () => {
       ),
       submit(role("form")),
       Command.resolve(SendTurn({ input }), failedTurn("unavailable")),
-      expect(role("alert")).toContainText("I didn't answer in time."),
+      expect(role("alert")).toContainText("I couldn't answer that."),
       click(role("button", { name: "Try again" })),
       Command.expectHas(SendTurn({ input })),
       Command.resolve(SendTurn, gotTurn({ kind: "answer", text: "Got it." }))

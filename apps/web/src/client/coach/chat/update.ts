@@ -225,7 +225,7 @@ export const update = (model: ChatModel, message: ChatMessage): ChatReturn =>
             turn:
               reason === "limit"
                 ? Turn.LimitReached()
-                : Turn.Failed({ retry: input }),
+                : Turn.Failed({ reason, retry: input }),
           },
         }),
       }),

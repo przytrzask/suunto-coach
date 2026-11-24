@@ -245,7 +245,7 @@ describe("Anthropic coach", () => {
       const error = yield* Fiber.join(fiber);
 
       expect(error).toBeInstanceOf(CoachUnavailable);
-      expect(error.phase).toBe("request");
+      expect(error.phase).toBe("timeout");
     })
   );
 });

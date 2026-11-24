@@ -379,11 +379,11 @@ const entryView = (
 
 const turnView = (h: HtmlBuilder<ChatMessageType>, chat: ChatModel) =>
   Turn.match(chat.turn, {
-    Failed: () =>
+    Failed: ({ reason }) =>
       h.div(
         [h.Class(styles.row), h.Role("alert")],
         [
-          h.span([h.Class(styles.status)], [chatCopy.timedOut]),
+          h.span([h.Class(styles.status)], [chatCopy.failed[reason]]),
           h.button(
             [
               h.Type("button"),

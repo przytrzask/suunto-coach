@@ -68,7 +68,7 @@ The base Effect plugin owns diagnostic severity. Child configs may add exact `al
 
 - **`pnpm install`**: Install workspace dependencies
 - **`pnpm sources:fetch`**: Import missing pinned code objects once before the first gate; generation stays local-only
-- **`pnpm dev`**: Run `apps/web` under `vite dev` through portless at `http://rat-stack.localhost:1355` (worktrees get their own prefix); `portless list` shows the route
+- **`pnpm dev`**: Build the workspace packages `apps/web` imports, then run `apps/web` under `vite dev` through portless and `varlock run` (so `.env.local` reaches the dev backend) at `http://rat-stack.localhost:1355` (worktrees get their own prefix); `portless list` shows the route
 - **`pnpm check`**: Typecheck, verify formatting, and run type-aware linting
 - **`pnpm lint`**: Type-aware lint plus format check only; `turbo run check` runs this once at the root as `//#lint`
 - **`pnpm fix`**: Apply Oxfmt and safe Oxlint fixes

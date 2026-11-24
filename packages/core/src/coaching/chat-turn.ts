@@ -73,7 +73,7 @@ export const runTurn = Effect.fn("runTurn")(
             Effect.fail(
               new CoachUnavailable({
                 cause: `no reply within ${config.turnTimeoutSeconds}s`,
-                phase: "request",
+                phase: "timeout",
               })
             ),
         }),

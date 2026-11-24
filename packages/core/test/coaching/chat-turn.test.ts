@@ -294,7 +294,7 @@ describe("coach turn", () => {
 
         if (expected.outcome === "timeout") {
           expect(failure).toBeInstanceOf(CoachUnavailable);
-          expect(failure).toMatchObject({ phase: "request" });
+          expect(failure).toMatchObject({ phase: "timeout" });
 
           return;
         }

@@ -39,7 +39,7 @@ export const anthropicCoachLayer: Layer.Layer<
               Effect.fail(
                 new CoachUnavailable({
                   cause: `no answer within ${config.timeoutSeconds}s`,
-                  phase: "request",
+                  phase: "timeout",
                 })
               ),
           }),

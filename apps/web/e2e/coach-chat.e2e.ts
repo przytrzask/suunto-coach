@@ -22,7 +22,7 @@ const say = async (screen: Screen, text: string) => {
   await expect(screen.getByText(THINKING)).toBeHidden({
     timeout: REPLY_TIMEOUT,
   });
-  await expect(screen.getByText("I didn't answer in time.")).toBeHidden();
+  await expect(screen.getByRole("button", { name: "Try again" })).toBeHidden();
 };
 
 // @effect-diagnostics-next-line asyncFunction:off -- the e2e runner drives the browser through Promises.

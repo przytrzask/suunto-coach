@@ -68,11 +68,16 @@ export const chatCopy = {
   connectText:
     "Connect Suunto so the coach can read your last 4 weeks and build a plan that fits them.",
   connectTitle: "Your coach starts from your real training",
+  failed: {
+    notConnected:
+      "Suunto is no longer connected. Connect it again, then try again.",
+    timeout: "I didn't answer in time.",
+    unavailable: "I couldn't answer that.",
+  },
   limit:
     "This chat reached its message limit. Start a new chat, or create a plan from the last goal card.",
   note: "The coach only suggests. Every plan passes the safety rules before it is saved.",
   planDrafting: "Drafting your plan from your Suunto history…",
   planReady: "Your plan is ready.",
   thinking: "The coach is thinking…",
-  timedOut: "I didn't answer in time.",
 } as const;

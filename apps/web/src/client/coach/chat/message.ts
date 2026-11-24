@@ -10,6 +10,7 @@ import { defineMessageUnion } from "foldkit/message";
 export const TurnFailureSchema = Schema.Literals([
   "limit",
   "notConnected",
+  "timeout",
   "unavailable",
 ]);
 

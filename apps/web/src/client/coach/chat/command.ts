@@ -14,6 +14,12 @@ export const SendTurn = Command.define("SendTurn", {
       Effect.catchTags({
         ChatLimitReached: () =>
           Effect.succeed(Message.FailedTurn({ reason: "limit" })),
+        CoachUnavailable: ({ phase }) =>
+          Effect.succeed(
+            Message.FailedTurn({
+              reason: phase === "timeout" ? "timeout" : "unavailable",
+            })
+          ),
         SuuntoNotConnected: () =>
           Effect.succeed(Message.FailedTurn({ reason: "notConnected" })),
       }),

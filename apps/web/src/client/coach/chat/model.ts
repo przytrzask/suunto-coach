@@ -22,7 +22,10 @@ export const ChatEntry = defineTaggedUnion({
 });
 
 export const Turn = defineTaggedUnion({
-  Failed: { retry: CoachTurnInputSchema },
+  Failed: {
+    reason: Schema.Literals(["notConnected", "timeout", "unavailable"]),
+    retry: CoachTurnInputSchema,
+  },
   Idle: {},
   LimitReached: {},
   Thinking: { input: CoachTurnInputSchema },
