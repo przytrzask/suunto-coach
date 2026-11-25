@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Mockup: coach chat</title>
+    <style>
+      :root {
+        --radius: 0.625rem;
+        --background: oklch(1 0 0);
+        --foreground: oklch(0.145 0 0);
+        --primary: oklch(0.205 0 0);
+        --primary-foreground: oklch(0.985 0 0);
+        --muted: oklch(0.97 0 0);
+        --muted-foreground: oklch(0.556 0 0);
+        --border: oklch(0.922 0 0);
+        --ring: #ff1493;
+        --success: #ecfdf5;
+        --success-foreground: #064e3b;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font-family: ui-sans-serif, system-ui, sans-serif;
+        color: var(--foreground);
+        background: var(--background);
+        -webkit-font-smoothing: antialiased;
+      }
+      .page {
+        max-width: 42rem;
+        margin: 2rem auto;
+        padding: 0 1rem;
+      }
+      h1 {
+        font-size: 1.875rem;
+        font-weight: 600;
+        letter-spacing: -0.025em;
+        margin: 0 0 1.5rem;
+      }
+      h2 {
+        font-size: 1.25rem;
+        font-weight: 600;
+        margin: 2.5rem 0 0.75rem;
+      }
+      .banner {
+        border-radius: var(--radius);
+        padding: 0.75rem 1rem;
+        font-size: 0.875rem;
+        background: var(--success);
+        color: var(--success-foreground);
+        display: flex;
+        justify-content: space-between;
+      }
+      .chat {
+        margin: 1.5rem 0;
+        display: grid;
+        gap: 0.75rem;
+      }
+      .msg {
+        max-width: 85%;
+        font-size: 0.9375rem;
+        line-height: 1.5;
+      }
+      .coach {
+        justify-self: start;
+      }
+      .coach .bubble {
+        background: var(--muted);
+        border-radius: var(--radius);
+        padding: 0.625rem 0.875rem;
+      }
+      .me {
+        justify-self: end;
+      }
+      .me .bubble {
+        background: var(--primary);
+        color: var(--primary-foreground);
+        border-radius: var(--radius);
+        padding: 0.625rem 0.875rem;
+      }
+      .who {
+        font-size: 0.75rem;
+        color: var(--muted-foreground);
+        margin-bottom: 0.25rem;
+      }
+      .block {
+        margin-top: 0.5rem;
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 0.75rem;
+        background: var(--background);
+        box-shadow: 0 1px 2px rgb(0 0 0 / 0.05);
+      }
+      .block-label {
+        font-size: 0.8125rem;
+        font-weight: 500;
+        margin-bottom: 0.5rem;
+      }
+      .choices {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+      }
+      .choice {
+        border: 1px solid var(--border);
+        background: var(--background);
+        border-radius: calc(var(--radius) * 0.8);
+        padding: 0.375rem 0.75rem;
+        font-size: 0.875rem;
+        font-weight: 500;
+        cursor: pointer;
+      }
+      .choice.on {
+        background: var(--primary);
+        color: var(--primary-foreground);
+        border-color: var(--primary);
+      }
+      .used {
+        opacity: 0.55;
+      }
+      .row {
+        display: flex;
+        gap: 0.5rem;
+        align-items: center;
+      }
+      .control {
+        border: 1px solid var(--border);
+        border-radius: calc(var(--radius) * 0.8);
+        padding: 0.5rem 0.75rem;
+        font-size: 0.9375rem;
+        flex: 1;
+      }
+      .btn {
+        border-radius: calc(var(--radius) * 0.8);
+        padding: 0.5rem 1rem;
+        font-size: 0.875rem;
+        font-weight: 500;
+        border: 1px solid transparent;
+        cursor: pointer;
+      }
+      .btn.primary {
+        background: var(--primary);
+        color: var(--primary-foreground);
+      }
+      .btn.secondary {
+        background: var(--background);
+        border-color: var(--border);
+      }
+      .stepper {
+        display: inline-flex;
+        align-items: center;
+        border: 1px solid var(--border);
+        border-radius: calc(var(--radius) * 0.8);
+      }
+      .stepper button {
+        border: 0;
+        background: none;
+        width: 2.25rem;
+        height: 2.25rem;
+        font-size: 1.1rem;
+        cursor: pointer;
+      }
+      .stepper span {
+        min-width: 3rem;
+        text-align: center;
+        font-weight: 600;
+      }
+      .summary dl {
+        display: grid;
+        grid-template-columns: max-content 1fr;
+        gap: 0.375rem 1rem;
+        margin: 0 0 0.875rem;
+        font-size: 0.875rem;
+      }
+      .summary dt {
+        color: var(--muted-foreground);
+      }
+      .summary dd {
+        margin: 0;
+        font-weight: 500;
+      }
+      .composer {
+        position: sticky;
+        bottom: 0;
+        background: var(--background);
+        padding: 0.75rem 0;
+        display: flex;
+        gap: 0.5rem;
+        border-top: 1px solid var(--border);
+      }
+      .composer .control:focus {
+        outline: none;
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 50%, transparent);
+        border-color: var(--ring);
+      }
+      .plan {
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 0.75rem 1rem;
+        font-size: 0.875rem;
+      }
+      .note {
+        font-size: 0.75rem;
+        color: var(--muted-foreground);
+      }
+    </style>
+  </head>
+  <body>
+    <main class="page">
+      <h1>Suunto Coach</h1>
+      <div class="banner">
+        <span>Suunto is connected.</span
+        ><a href="#" style="color: inherit">Disconnect</a>
+      </div>
+
+      <section class="chat" aria-label="Coach chat">
+        <div class="msg coach">
+          <div class="who">Coach</div>
+          <div class="bubble">
+            Hi! Over the last 4 weeks you trained 5 times a week, about 7 h 40
+            min weekly: mostly runs and rides, one swim a week. What do you want
+            to work toward?
+          </div>
+        </div>
+
+        <div class="msg me">
+          <div class="bubble">
+            I want to do an Ironman next summer. Busy work weeks though.
+          </div>
+        </div>
+
+        <div class="msg coach">
+          <div class="who">Coach</div>
+          <div class="bubble">Great goal. Which distance?</div>
+          <div class="used block">
+            <div class="choices">
+              <span class="choice">70.3</span
+              ><span class="choice on">Full Ironman</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="msg me"><div class="bubble">Full Ironman</div></div>
+
+        <div class="msg coach">
+          <div class="who">Coach</div>
+          <div class="bubble">Which race, and when is it?</div>
+        </div>
+
+        <div class="msg me">
+          <div class="bubble">Frankfurt, 5 July 2027</div>
+        </div>
+
+        <div class="msg coach">
+          <div class="who">Coach</div>
+          <div class="bubble">
+            With busy weeks, how many days can you really train? You've managed
+            5 lately.
+          </div>
+          <div class="used block">
+            <div class="block-label">Days per week</div>
+            <div class="row">
+              <div class="stepper">
+                <button>−</button><span>5</span><button>+</button>
+              </div>
+              <button class="btn secondary">Use 5</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="msg me"><div class="bubble">5 days</div></div>
+
+        <div class="msg coach">
+          <div class="who">Coach</div>
+          <div class="bubble">
+            Here's the goal. Check it, then I'll draft the plan.
+          </div>
+          <div class="summary block">
+            <div class="block-label">Your goal</div>
+            <dl>
+              <dt>Goal</dt>
+              <dd>Ironman Frankfurt, 5 Jul 2027</dd>
+              <dt>Sports</dt>
+              <dd>Swim · Ride · Run</dd>
+              <dt>First week</dt>
+              <dd>Mon, 4 Jan 2027</dd>
+              <dt>Weeks</dt>
+              <dd>26</dd>
+              <dt>Days per week</dt>
+              <dd>5</dd>
+              <dt>Notes</dt>
+              <dd>Busy work weeks; long ride on Saturdays.</dd>
+            </dl>
+            <div class="row">
+              <button class="btn primary">Create plan</button
+              ><button class="btn secondary">Change something</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="msg me"><div class="bubble">Create plan</div></div>
+
+        <div class="msg coach">
+          <div class="who">Coach</div>
+          <div class="bubble">Your plan is ready.</div>
+          <div class="summary block">
+            <div class="block-label">Ironman Frankfurt · 26 weeks</div>
+            <dl>
+              <dt>Base</dt>
+              <dd>Weeks 1–8 · aerobic volume · 8–10 h</dd>
+              <dt>Build</dt>
+              <dd>Weeks 9–18 · race-pace bricks · 10–13 h</dd>
+              <dt>Peak</dt>
+              <dd>Weeks 19–24 · long rides and runs · 13–15 h</dd>
+              <dt>Taper</dt>
+              <dd>Weeks 25–26 · sharpen and rest · 6–8 h</dd>
+              <dt>Week 1</dt>
+              <dd>
+                Tue swim 45 min · Wed run 50 min · Thu ride 60 min · Sat ride 2
+                h 30 · Sun run 75 min
+              </dd>
+            </dl>
+            <div class="row">
+              <button class="btn secondary">View plan</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <form class="composer" onsubmit="return false;">
+        <input class="control" placeholder="Tell the coach about your goal…" />
+        <button class="btn primary">Send</button>
+      </form>
+      <p class="note">
+        The coach only suggests. Every plan passes the safety rules before it is
+        saved.
+      </p>
+
+      <h2>Your plans</h2>
+      <div class="plan">
+        Ironman Frankfurt, 5 Jul 2027 · from 4 Jan 2027 · 26 weeks · Ready
+      </div>
+
+      <h2>Before Suunto is connected (no chat)</h2>
+      <div class="block" style="padding: 1.5rem; text-align: center">
+        <div
+          style="font-weight: 600; font-size: 1.05rem; margin-bottom: 0.5rem"
+        >
+          Your coach starts from your real training
+        </div>
+        <p
+          style="
+            color: var(--muted-foreground);
+            font-size: 0.9rem;
+            margin: 0 0 1rem;
+          "
+        >
+          Connect Suunto so the coach can read your last 4 weeks and build a
+          plan that fits them.
+        </p>
+        <button class="btn primary">Connect Suunto</button>
+      </div>
+    </main>
+  </body>
+</html>
