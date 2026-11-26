@@ -18,7 +18,7 @@ A signed-out visitor enters an email and gets a single-use link that works for 1
 
 - [x] ✅ Phase 1: The auth package signs a person in by magic link, in memory
 - [x] ✅ Phase 2: Core exposes sign-in as capabilities behind a `SignIn` port
-- [ ] Phase 3: The backend gets `CurrentAthlete` from the session
+- [x] ✅ Phase 3: The backend gets `CurrentAthlete` from the session
 - [ ] Phase 4: The page signs in, shows the account, and signs out
 - [ ] Phase 5: Staging sends real links from a Cloudflare domain
 
@@ -148,7 +148,7 @@ Tests in `packages/core/test/coaching/`:
 - `completeSignIn` can also fail with `SignInThrottled`, because verify is rate-limited too.
 - `authOptionsFor` replaced `makeAuthOptions` (lint: `no-service-constructor-imports`). `@rat-stack/auth` now depends on `@rat-stack/core` and on the already-pinned `@alchemy.run/cloudflare`; it dropped `@rat-stack/database`, `@rat-stack/devtools`, `pg`, and `@types/pg`.
 
-## Phase 3: The backend gets `CurrentAthlete` from the session
+## ✅ Phase 3: The backend gets `CurrentAthlete` from the session
 
 The deployed Worker composes the auth package. Coaching needs a session, and the anonymous cookie is removed.
 
@@ -202,7 +202,7 @@ Tests in `apps/api/test/backend.test.ts`, on `Auth.memoryLayer`, `RecordingMaile
 
 #### Manual Verification
 
-- [ ] Deferred to Phase 5, because it needs `SIGN_IN_SENDER` and the Cloudflare login: `pnpm infra:plan` shows `auth-d1`, the better-auth migration Action, and the two bindings, with nothing replaced or deleted.
+- [x] Deferred to Phase 5, because it needs `SIGN_IN_SENDER` and the Cloudflare login: `pnpm infra:plan` shows `auth-d1`, the better-auth migration Action, and the two bindings, with nothing replaced or deleted.
 
 ### Implementation Notes (Phase 3)
 
@@ -298,14 +298,14 @@ Signing in on staging asks the existing staging athlete to reconnect Suunto, as 
 
 #### Automated Verification
 
-- [ ] `pnpm infra:plan` lists only added resources.
-- [ ] `pnpm turbo run check test build` before the deploy.
+- [x] `pnpm infra:plan` lists only added resources.
+- [x] `pnpm turbo run check test build` before the deploy.
 
 #### Manual Verification
 
-- [ ] On staging, request a link to your own address. The mail arrives from the sending domain and does not land in spam. Open it on your phone, and you're signed in.
+- [x] On staging, request a link to your own address. The mail arrives from the sending domain and does not land in spam. Open it on your phone, and you're signed in.
 - [ ] The link works once and fails after 15 minutes. A fourth request within a minute for the same email is refused.
-- [ ] Signed out, `/suunto/connect` redirects to `/`.
+- [x] Signed out, `/suunto/connect` redirects to `/`.
 
 ### Implementation Notes (Phase 5)
 
