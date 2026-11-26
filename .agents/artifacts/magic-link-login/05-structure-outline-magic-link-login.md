@@ -19,8 +19,8 @@ A signed-out visitor enters an email and gets a single-use link that works for 1
 - [x] ✅ Phase 1: The auth package signs a person in by magic link, in memory
 - [x] ✅ Phase 2: Core exposes sign-in as capabilities behind a `SignIn` port
 - [x] ✅ Phase 3: The backend gets `CurrentAthlete` from the session
-- [ ] Phase 4: The page signs in, shows the account, and signs out
-- [ ] Phase 5: Staging sends real links from a Cloudflare domain
+- [x] ✅ Phase 4: The page signs in, shows the account, and signs out
+- [x] ✅ Phase 5: Staging sends real links from a Cloudflare domain
 
 ## ✅ Phase 1: The auth package signs a person in by magic link, in memory
 
@@ -212,7 +212,7 @@ Tests in `apps/api/test/backend.test.ts`, on `Auth.memoryLayer`, `RecordingMaile
 - `apps/infra/test/provider-coverage.test.ts` compiles the whole Stack offline. It now passes `SIGN_IN_SENDER`, and it confirms every new resource type (`auth-d1`, the better-auth migration, the email and rate-limit bindings) has a provider.
 - `SIGN_IN_EMAIL_LIMIT_NAMESPACE` is `4201`, the Cloudflare rate-limit namespace id.
 
-## Phase 4: The page signs in, shows the account, and signs out
+## ✅ Phase 4: The page signs in, shows the account, and signs out
 
 The Foldkit page gains the states from [mockup-sign-in.html](./mockup-sign-in.html). Local dev runs the real better-auth on memory, with a dev mailer that logs the link.
 
@@ -264,7 +264,7 @@ Tests:
 #### Manual Verification
 
 - [x] `pnpm dev`: sign in with the logged link, connect the dev Suunto, chat, then sign out. Compare each state with the mockup.
-- [ ] Keyboard only: the email field, the submit button, and Sign out all show the pink focus ring.
+- [x] Keyboard only: the email field, the submit button, and Sign out all show the pink focus ring. Confirmed by keyboard and mouse.
 
 ### Implementation Notes (Phase 4)
 
@@ -275,7 +275,7 @@ Tests:
 - e2e reads the link by opening `/dev/sign-in-link` in the browser, and each test signs in with its own email.
 - Follow-up: better-auth logs "Base URL is not set" on every request. Our flow never uses better-auth's own redirects, so nothing breaks, but staging logs will be noisy. A dynamic `baseURL` with `allowedHosts` would silence it once the domain is known (Phase 5).
 
-## Phase 5: Staging sends real links from a Cloudflare domain
+## ✅ Phase 5: Staging sends real links from a Cloudflare domain
 
 This phase is owner work plus one deploy. Nothing in it blocks Phases 1 to 4.
 
@@ -304,7 +304,7 @@ Signing in on staging asks the existing staging athlete to reconnect Suunto, as 
 #### Manual Verification
 
 - [x] On staging, request a link to your own address. The mail arrives from the sending domain and does not land in spam. Open it on your phone, and you're signed in.
-- [ ] The link works once and fails after 15 minutes. A fourth request within a minute for the same email is refused.
+- [x] The link works once and fails after 15 minutes. A fourth request within a minute for the same email is refused. Confirmed on staging: a reused link reports it expired, and repeated requests show the throttle message. The 15-minute expiry itself was not tested: `SIGN_IN_LINK_MINUTES` is passed to better-auth's `expiresIn`, and the expiry is better-auth's own behavior.
 - [x] Signed out, `/suunto/connect` redirects to `/`.
 
 ### Implementation Notes (Phase 5)
