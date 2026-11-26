@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Mockup: sign in with an email link</title>
+    <style>
+      :root {
+        --bg: #fff;
+        --fg: #0a0a0a;
+        --muted: #f5f5f5;
+        --muted-fg: #737373;
+        --primary: #171717;
+        --border: #e5e5e5;
+        --ring: #ff1493;
+        --ok-bg: #ecfdf5;
+        --ok-fg: #064e3b;
+        --r: 10px;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font-family: ui-sans-serif, system-ui, sans-serif;
+        color: var(--fg);
+        background: #fafafa;
+        -webkit-font-smoothing: antialiased;
+      }
+      .grid {
+        display: grid;
+        gap: 24px;
+        padding: 24px;
+        grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+        max-width: 1200px;
+        margin: 0 auto;
+      }
+      .state {
+        font-size: 12px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--muted-fg);
+        margin: 0 0 8px;
+      }
+      .page {
+        background: var(--bg);
+        border: 1px solid var(--border);
+        border-radius: var(--r);
+        padding: 24px 20px;
+        min-height: 340px;
+      }
+      h1 {
+        font-size: 30px;
+        font-weight: 600;
+        letter-spacing: -0.02em;
+        margin: 0 0 24px;
+      }
+      .card {
+        border: 1px solid var(--border);
+        border-radius: var(--r);
+        padding: 20px;
+        display: grid;
+        gap: 12px;
+      }
+      .card h2 {
+        margin: 0;
+        font-size: 18px;
+        font-weight: 600;
+      }
+      .card p,
+      .hint {
+        margin: 0;
+        font-size: 14px;
+        color: var(--muted-fg);
+      }
+      label {
+        font-size: 14px;
+        font-weight: 500;
+      }
+      input {
+        width: 100%;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 8px 12px;
+        font-size: 16px;
+      }
+      input:focus-visible,
+      .btn:focus-visible {
+        outline: none;
+        box-shadow: 0 0 0 3px rgb(255 20 147 / 0.5);
+        border-color: var(--ring);
+      }
+      .btn {
+        display: inline-flex;
+        justify-content: center;
+        border-radius: 8px;
+        padding: 8px 16px;
+        font-size: 14px;
+        font-weight: 500;
+        border: 1px solid transparent;
+        cursor: pointer;
+        text-decoration: none;
+      }
+      .primary {
+        background: var(--primary);
+        color: #fafafa;
+      }
+      .secondary {
+        background: #fff;
+        border-color: var(--border);
+        color: var(--fg);
+      }
+      .banner {
+        border-radius: var(--r);
+        padding: 12px 16px;
+        font-size: 14px;
+      }
+      .ok {
+        background: var(--ok-bg);
+        color: var(--ok-fg);
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .account {
+        font-size: 14px;
+        color: var(--muted-fg);
+        margin: -12px 0 16px;
+      }
+      .account b {
+        color: var(--fg);
+        font-weight: 500;
+      }
+      .warn {
+        background: #fffbeb;
+        color: #78350f;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="grid">
+      <section>
+        <p class="state">1 · Signed out</p>
+        <div class="page">
+          <h1>Suunto Coach</h1>
+          <form class="card" onsubmit="return false;">
+            <h2>Sign in</h2>
+            <p>We email you a link. No password.</p>
+            <label for="e1">Email</label>
+            <input
+              id="e1"
+              type="email"
+              placeholder="you@example.com"
+              autocomplete="email"
+            />
+            <button class="btn primary">Email me a sign-in link</button>
+          </form>
+        </div>
+      </section>
+
+      <section>
+        <p class="state">2 · Link sent</p>
+        <div class="page">
+          <h1>Suunto Coach</h1>
+          <div class="card">
+            <h2>Check your inbox</h2>
+            <p>
+              We sent a sign-in link to
+              <b style="color: var(--fg)">athlete@example.com</b>. It works for
+              15 minutes, on any device.
+            </p>
+            <button class="btn secondary">Use a different email</button>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <p class="state">3 · Signed in, Suunto not connected</p>
+        <div class="page">
+          <h1>Suunto Coach</h1>
+          <div class="row account">
+            <span>Signed in as <b>athlete@example.com</b></span
+            ><button class="btn secondary">Sign out</button>
+          </div>
+          <div class="card">
+            <h2>Your coach starts from your real training</h2>
+            <p>
+              Connect Suunto so the coach can read your last 4 weeks and build a
+              plan that fits them.
+            </p>
+            <a class="btn primary" href="#">Connect Suunto</a>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <p class="state">4 · Expired or used link</p>
+        <div class="page">
+          <h1>Suunto Coach</h1>
+          <p class="banner warn">
+            That sign-in link has expired or was already used. Ask for a new
+            one.
+          </p>
+          <form class="card" onsubmit="return false;">
+            <label for="e2">Email</label>
+            <input id="e2" type="email" value="athlete@example.com" />
+            <button class="btn primary">Email me a sign-in link</button>
+          </form>
+        </div>
+      </section>
+    </div>
+  </body>
+</html>

@@ -30,6 +30,14 @@ export {
 export { coachingCapabilities } from "./coaching/capabilities.js";
 
 export {
+  accountCapabilities,
+  accountStatus,
+  completeSignIn,
+  requestSignInLink,
+  signOut,
+} from "./coaching/sign-in-capabilities.js";
+
+export {
   listPlans,
   readPlan,
   requestPlan,
@@ -51,11 +59,16 @@ export { weeklyTotals } from "./coaching/training-summary.js";
 
 export {
   Coach,
+  CurrentAccount,
   CurrentAthlete,
   PlanRuns,
   PlanStore,
+  SessionCookieJar,
+  SignIn,
+  SignInCaller,
   SuuntoLink,
   TrainingHistory,
+  type Caller,
   type SuuntoGrant,
 } from "./coaching/ports.js";
 

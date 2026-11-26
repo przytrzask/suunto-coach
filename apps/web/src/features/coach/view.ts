@@ -11,7 +11,16 @@ import type { Document, HtmlBuilder } from "foldkit/html";
 import { Message } from "../../client/coach/message.js";
 import type { CoachMessage } from "../../client/coach/message.js";
 import type { CoachModel } from "../../client/coach/model.js";
-import { Connection, DISCONNECT_URL } from "../../client/coach/model.js";
+import {
+  Account,
+  Connection,
+  DISCONNECT_URL,
+} from "../../client/coach/model.js";
+import {
+  signedInRow,
+  signInNoticeView,
+  signedOutView,
+} from "./account-view.js";
 import { chatView } from "./chat-view.js";
 import { chatCopy, dayNames, failureText, suuntoNoticeText } from "./copy.js";
 import * as styles from "./styles.js";
@@ -289,18 +298,25 @@ export const view = (
     [h.Class(styles.page)],
     [
       h.h1([h.Class(styles.heading)], ["Suunto Coach"]),
-      noticeView(model, h),
-      connectionView(model, h),
-      Connection.guards.Connected(model.connection)
-        ? h.submodel({
-            model: model.chat,
-            slotId: "coach-chat",
-            toParentMessage: (message) => Message.GotChatMessage({ message }),
-            view: chatView,
-          })
-        : h.empty,
-      plansView(model, h),
-      disconnectDialogView(model, h),
+      ...(Account.guards.SignedIn(model.account)
+        ? [
+            signedInRow(model.account.email, h),
+            signInNoticeView(model, h),
+            noticeView(model, h),
+            connectionView(model, h),
+            Connection.guards.Connected(model.connection)
+              ? h.submodel({
+                  model: model.chat,
+                  slotId: "coach-chat",
+                  toParentMessage: (message) =>
+                    Message.GotChatMessage({ message }),
+                  view: chatView,
+                })
+              : h.empty,
+            plansView(model, h),
+            disconnectDialogView(model, h),
+          ]
+        : [signInNoticeView(model, h), signedOutView(model, h)]),
     ]
   ),
   title: "Suunto Coach",

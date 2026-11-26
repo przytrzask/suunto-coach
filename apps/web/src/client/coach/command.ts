@@ -1,7 +1,12 @@
-import { PlanIdSchema, TrainingGoalSchema } from "@rat-stack/core/contracts";
-import { Duration, Effect } from "effect";
+import {
+  EmailSchema,
+  PlanIdSchema,
+  TrainingGoalSchema,
+} from "@rat-stack/core/contracts";
+import { Duration, Effect, Schema } from "effect";
 import { Command } from "foldkit";
 
+import { AccountClient } from "./account-client.js";
 import { CoachClient } from "./coach-client.js";
 import { Message } from "./message.js";
 
@@ -51,4 +56,46 @@ export const PollPlan = Command.define("PollPlan", {
       Effect.orElseSucceed(() => Message.FailedPoll({ planId }))
     ),
   messages: [Message.PolledPlan, Message.FailedPoll],
+});
+
+const LINK_UNREACHABLE =
+  "The sign-in request did not reach the server. Try again in a moment.";
+
+const NOT_AN_EMAIL = "Enter a full email address, like you@example.com.";
+
+export const LoadAccount = Command.define("LoadAccount", {
+  execute: AccountClient.use((client) => client.accountStatus({})).pipe(
+    Effect.map((status) => Message.LoadedAccount({ status })),
+    Effect.orElseSucceed(() => Message.FailedAccount())
+  ),
+  messages: [Message.LoadedAccount, Message.FailedAccount],
+});
+
+export const RequestSignInLink = Command.define("RequestSignInLink", {
+  args: { email: Schema.String },
+  execute: ({ email }) =>
+    Schema.decodeEffect(EmailSchema)(email).pipe(
+      Effect.flatMap((address) =>
+        AccountClient.use((client) =>
+          client.requestSignInLink({ email: address })
+        ).pipe(
+          Effect.map(({ expiresInMinutes }) =>
+            Message.SentLink({ email: address, expiresInMinutes })
+          ),
+          Effect.catchTags({
+            SignInThrottled: (refusal) =>
+              Effect.succeed(Message.RefusedLink({ message: refusal.message })),
+            SignInUnavailable: (refusal) =>
+              Effect.succeed(Message.RefusedLink({ message: refusal.message })),
+          }),
+          Effect.orElseSucceed(() =>
+            Message.RefusedLink({ message: LINK_UNREACHABLE })
+          )
+        )
+      ),
+      Effect.catchTag("SchemaError", () =>
+        Effect.succeed(Message.RefusedLink({ message: NOT_AN_EMAIL }))
+      )
+    ),
+  messages: [Message.SentLink, Message.RefusedLink],
 });

@@ -31,7 +31,9 @@ export default defineConfig({
           if (
             pathname !== "/rpc" &&
             !pathname.startsWith("/rpc/") &&
-            !pathname.startsWith("/suunto/")
+            !pathname.startsWith("/suunto/") &&
+            !pathname.startsWith("/auth/") &&
+            !pathname.startsWith("/dev/")
           ) {
             next();
 
@@ -88,15 +90,28 @@ export default defineConfig({
                 )
               );
             } catch (error) {
+              if (!incoming.complete || outgoing.destroyed) {
+                return;
+              }
+
               next(error);
 
               return;
             }
 
-            outgoing.writeHead(
-              response.status,
-              Object.fromEntries(response.headers)
-            );
+            const cookies = response.headers.getSetCookie();
+            const headers = new Headers(response.headers);
+
+            headers.delete("set-cookie");
+
+            const outgoingHeaders: Record<string, string | string[]> =
+              Object.fromEntries(headers);
+
+            if (cookies.length > 0) {
+              outgoingHeaders["set-cookie"] = cookies;
+            }
+
+            outgoing.writeHead(response.status, outgoingHeaders);
             outgoing.end(new Uint8Array(await response.arrayBuffer()));
           };
 

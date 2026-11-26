@@ -13,3 +13,9 @@ export { UnknownPlan } from "./unknown-plan.js";
 export { SuuntoConnectionFailed } from "./suunto-connection-failed.js";
 
 export { ChatLimitReached } from "./chat-limit-reached.js";
+
+export { SignInLinkInvalid } from "./sign-in-link-invalid.js";
+
+export { SignInThrottled } from "./sign-in-throttled.js";
+
+export { SignInUnavailable } from "./sign-in-unavailable.js";

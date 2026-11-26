@@ -143,3 +143,12 @@ export const connectCard =
 export const connectTitle = "text-lg font-semibold";
 
 export const connectText = "text-sm text-muted-foreground";
+
+export const accountRow =
+  "-mt-3 mb-4 flex items-center justify-between gap-3 text-sm text-muted-foreground";
+
+export const accountEmail = "font-medium text-foreground";
+
+export const signInCard = "my-6 grid gap-3 rounded-lg border p-6 shadow-xs";
+
+export const signInActions = "justify-self-start";

@@ -20,8 +20,19 @@ export const SuuntoNoticeSchema = Schema.Literals([
 
 export type SuuntoNotice = typeof SuuntoNoticeSchema.Type;
 
+export const SignInNoticeSchema = Schema.Literals([
+  "expired",
+  "signed-in",
+  "signed-out",
+  "throttled",
+  "unavailable",
+]);
+
+export type SignInNotice = typeof SignInNoticeSchema.Type;
+
 export const CoachFlags = Schema.Struct({
   connectUrl: Schema.String,
+  signInNotice: Schema.Option(SignInNoticeSchema),
   suuntoNotice: Schema.Option(SuuntoNoticeSchema),
   today: IsoDateSchema,
 });
@@ -35,28 +46,50 @@ export const Connection = defineTaggedUnion({
   Unreachable: {},
 });
 
+export const Account = defineTaggedUnion({
+  Checking: {},
+  LinkSent: { email: Schema.String, expiresInMinutes: Schema.Int },
+  SignedIn: { email: Schema.String },
+  SignedOut: {
+    email: Schema.String,
+    refusal: Schema.Option(Schema.String),
+    sending: Schema.Boolean,
+  },
+});
+
+export const signedOut = (email = "") =>
+  Account.SignedOut({ email, refusal: Option.none(), sending: false });
+
+export const SIGN_OUT_URL = "/auth/sign-out";
+
+export const SIGN_IN_EMAIL_ID = "sign-in-email";
+
 export const DISCONNECT_DIALOG_ID = "disconnect-suunto";
 
 export const DISCONNECT_URL = "/suunto/disconnect";
 
 export const Model = Schema.Struct({
+  account: Account,
   chat: Chat.Model,
   connectUrl: Schema.String,
   connection: Connection,
   disconnectDialog: Dialog.Model,
   plans: Schema.Array(PlanRecordSchema),
   selected: Schema.Option(PlanIdSchema),
+  signInNotice: Schema.Option(SignInNoticeSchema),
   suuntoNotice: Schema.Option(SuuntoNoticeSchema),
 });
 
 export type CoachModel = typeof Model.Type;
 
 export const initialModel = (flags: CoachPageFlags): CoachModel => ({
+  account: Account.Checking(),
   chat: Chat.init(flags.today),
   connectUrl: flags.connectUrl,
   connection: Connection.Checking(),
   disconnectDialog: Dialog.init({ id: DISCONNECT_DIALOG_ID }),
   plans: [],
   selected: Option.none(),
+  signInNotice: flags.signInNotice,
   suuntoNotice: flags.suuntoNotice,
 });

@@ -1,10 +1,14 @@
 import { expect, test } from "e2e";
 
+import { signIn } from "./sign-in.js";
+
 // @effect-diagnostics-next-line asyncFunction:off -- the e2e runner calls test bodies as Promises.
 test("connects Suunto, then disconnects after confirming", async ({
   app,
   screen,
 }) => {
+  await app.clearState();
+  await signIn(app, screen, "suunto@example.com");
   await app.open("/suunto/connect");
 
   await expect(screen.getByText("Suunto connected.")).toBeVisible();

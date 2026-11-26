@@ -270,6 +270,9 @@ importers:
       '@alchemy.run/cloudflare':
         specifier: 2.0.0-beta.85
         version: 2.0.0-beta.85(@effect/platform-node@4.1.2(effect@4.1.2)(redis@6.2.1))(@effect/sql-pg@4.1.2(effect@4.1.2))(@types/node@24.19.2)(alchemy@2.0.0-beta.85(@effect/platform-node@4.1.2(effect@4.1.2)(redis@6.2.1))(effect@4.1.2)(vite@8.3.4(@types/node@24.19.2)(jiti@2.7.0)(yaml@2.9.1))(ws@8.22.1))(effect@4.1.2)(pg@8.23.1)(typescript@7.0.2)(vite@8.3.4(@types/node@24.19.2)(jiti@2.7.0)(yaml@2.9.1))
+      '@rat-stack/auth':
+        specifier: workspace:*
+        version: link:../../packages/auth
       '@rat-stack/capability':
         specifier: workspace:*
         version: link:../../packages/capability
@@ -350,6 +353,9 @@ importers:
       '@rat-stack/api':
         specifier: workspace:*
         version: link:../api
+      '@rat-stack/auth':
+        specifier: workspace:*
+        version: link:../../packages/auth
       '@rat-stack/web':
         specifier: workspace:*
         version: link:../web
@@ -418,6 +424,9 @@ importers:
       '@foldkit/vite-plugin':
         specifier: 0.29.0
         version: 0.29.0(effect@4.1.2)(foldkit@0.170.0(@effect/platform-browser@4.1.2(effect@4.1.2))(effect@4.1.2))(redis@6.2.1)(vite@8.3.4(@types/node@24.19.2)(jiti@2.7.0)(yaml@2.9.1))
+      '@rat-stack/auth':
+        specifier: workspace:*
+        version: link:../../packages/auth
       '@rat-stack/coach-anthropic':
         specifier: workspace:*
         version: link:../../packages/coach-anthropic
@@ -451,12 +460,15 @@ importers:
       '@alchemy.run/better-auth':
         specifier: 2.0.0-beta.85
         version: 2.0.0-beta.85(89b2d003521d169636a6259d296db70a)
+      '@alchemy.run/cloudflare':
+        specifier: 2.0.0-beta.85
+        version: 2.0.0-beta.85(@effect/platform-node@4.1.2(effect@4.1.2)(redis@6.2.1))(@effect/sql-pg@4.1.2(effect@4.1.2))(@types/node@24.19.2)(alchemy@2.0.0-beta.85(@effect/platform-node@4.1.2(effect@4.1.2)(redis@6.2.1))(effect@4.1.2)(vite@8.3.4(@types/node@24.19.2)(jiti@2.7.0)(yaml@2.9.1))(ws@8.22.1))(effect@4.1.2)(pg@8.23.1)(typescript@7.0.2)(vite@8.3.4(@types/node@24.19.2)(jiti@2.7.0)(yaml@2.9.1))
       '@rat-stack/capability':
         specifier: workspace:*
         version: link:../capability
-      '@rat-stack/database':
+      '@rat-stack/core':
         specifier: workspace:*
-        version: link:../database
+        version: link:../core
       alchemy:
         specifier: 2.0.0-beta.85
         version: 2.0.0-beta.85(@effect/platform-node@4.1.2(effect@4.1.2)(redis@6.2.1))(effect@4.1.2)(vite@8.3.4(@types/node@24.19.2)(jiti@2.7.0)(yaml@2.9.1))(ws@8.22.1)
@@ -472,9 +484,6 @@ importers:
       kysely:
         specifier: 0.29.4
         version: 0.29.4
-      pg:
-        specifier: 8.23.1
-        version: 8.23.1
     devDependencies:
       '@cloudflare/workers-types':
         specifier: 5.20261026.1
@@ -482,15 +491,9 @@ importers:
       '@effect/vitest':
         specifier: 4.1.2
         version: 4.1.2(effect@4.1.2)(vitest@5.0.5(@types/node@24.19.2)(jsdom@30.1.3(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@24.19.2)(jiti@2.7.0)(yaml@2.9.1)))
-      '@rat-stack/devtools':
-        specifier: workspace:*
-        version: link:../devtools
       '@types/node':
         specifier: 24.19.2
         version: 24.19.2
-      '@types/pg':
-        specifier: 8.23.1
-        version: 8.23.1
       drizzle-kit:
         specifier: 1.0.0-rc.5
         version: 1.0.0-rc.5(drizzle-orm@1.0.0-rc.5(@cloudflare/workers-types@5.20261026.1)(@effect/sql-d1@4.1.2(effect@4.1.2))(@effect/sql-pg@4.1.2(effect@4.1.2))(@effect/sql-sqlite-do@4.1.2(effect@4.1.2))(@electric-sql/pglite@0.5.10)(@types/pg@8.23.1)(@types/sql.js@1.4.11)(effect@4.1.2)(pg@8.23.1)(sql.js@1.15.0)(typebox@1.3.27)(zod@4.6.5))

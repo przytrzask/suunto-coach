@@ -1,6 +1,8 @@
+import { Layer } from "effect";
 import { Runtime } from "foldkit";
 
 import { view } from "../features/coach/view.js";
+import { AccountClient } from "./coach/account-client.js";
 import { CoachClient } from "./coach/coach-client.js";
 import { Message } from "./coach/message.js";
 import { CoachFlags, Model } from "./coach/model.js";
@@ -14,7 +16,7 @@ const application = Runtime.makeApplication({
   container: document.querySelector("#root"),
   devTools: import.meta.env.DEV ? { Message } : false,
   init: browserInit,
-  resources: CoachClient.layer,
+  resources: Layer.mergeAll(AccountClient.layer, CoachClient.layer),
   update,
   view,
 });

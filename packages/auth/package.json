@@ -19,21 +19,6 @@
       "types": "./src/auth-service.ts",
       "import": "./dist/auth-service.js",
       "default": "./dist/auth-service.js"
-    },
-    "./d1": {
-      "types": "./src/d1-auth.ts",
-      "import": "./dist/d1-auth.js",
-      "default": "./dist/d1-auth.js"
-    },
-    "./feedback": {
-      "types": "./src/feedback.ts",
-      "import": "./dist/feedback.js",
-      "default": "./dist/feedback.js"
-    },
-    "./devtools": {
-      "types": "./src/devtools.ts",
-      "import": "./dist/devtools.js",
-      "default": "./dist/devtools.js"
     }
   },
   "scripts": {
@@ -47,21 +32,19 @@
   },
   "dependencies": {
     "@alchemy.run/better-auth": "2.0.0-beta.85",
+    "@alchemy.run/cloudflare": "2.0.0-beta.85",
     "@rat-stack/capability": "workspace:*",
-    "@rat-stack/database": "workspace:*",
+    "@rat-stack/core": "workspace:*",
     "alchemy": "2.0.0-beta.85",
     "better-auth": "1.7.11",
     "drizzle-orm": "1.0.0-rc.5",
     "effect": "4.1.2",
-    "kysely": "0.29.4",
-    "pg": "8.23.1"
+    "kysely": "0.29.4"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "5.20261026.1",
     "@effect/vitest": "4.1.2",
-    "@rat-stack/devtools": "workspace:*",
     "@types/node": "24.19.2",
-    "@types/pg": "8.23.1",
     "drizzle-kit": "1.0.0-rc.5",
     "typescript": "7.0.2",
     "vitest": "5.0.5"

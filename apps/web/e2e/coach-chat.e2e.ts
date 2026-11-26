@@ -1,6 +1,8 @@
 import type { Screen } from "e2e";
 import { expect, test } from "e2e";
 
+import { signIn } from "./sign-in.js";
+
 const REPLY_TIMEOUT = 60_000;
 
 const PLAN_TIMEOUT = 240_000;
@@ -53,6 +55,8 @@ test("chats to a goal card and creates a plan with real Claude", async ({
   app,
   screen,
 }) => {
+  await app.clearState();
+  await signIn(app, screen, "chat@example.com");
   await app.open("/suunto/connect");
 
   await expect(

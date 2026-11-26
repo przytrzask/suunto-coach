@@ -42,8 +42,7 @@ apps/site/src/.bundled-content.*/
 # e2e run outputs
 .e2e/
 
-# rpi workflow documents stay local; durable decisions go to docs/adr/
-.agents/artifacts/
-
 # editor swap files
 *.swp
+
+.humanlayer/

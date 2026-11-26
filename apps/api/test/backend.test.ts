@@ -1,20 +1,42 @@
 import { describe, expect, it } from "@effect/vitest";
+import {
+  Auth,
+  EmailThrottle,
+  RecordingMailer,
+  SignInConfig,
+  signInLayer,
+} from "@rat-stack/auth";
 import { toRpcGroup } from "@rat-stack/capability/rpc-group";
 import {
   Coach,
   CoachChatConfig,
   PlanRuns,
-  TrainingHistory,
   memoryPlanStoreLayer,
 } from "@rat-stack/core";
-import { AthleteIdSchema, coachingContracts } from "@rat-stack/core/contracts";
+import {
+  accountContracts,
+  AccountStatusSchema,
+  coachingContracts,
+  EmailSchema,
+} from "@rat-stack/core/contracts";
 import {
   SuuntoConfig,
   memorySuuntoVaultLayer,
   suuntoLayer,
 } from "@rat-stack/suunto";
 import { ISSUER, MCP_URL, makeFakeSuunto } from "@rat-stack/suunto/testing";
-import { Effect, Layer, Logger, Redacted, Schema, Stream } from "effect";
+import { RuntimeContext } from "alchemy";
+import {
+  Context,
+  Effect,
+  Layer,
+  Logger,
+  Redacted,
+  Ref,
+  Result,
+  Schema,
+  Stream,
+} from "effect";
 import * as LanguageModel from "effect/ai/LanguageModel";
 import * as Aead from "effect/crypto/Aead";
 import * as Digest from "effect/crypto/Digest";
@@ -29,17 +51,17 @@ import { RpcClient, RpcSerialization } from "effect/rpc";
 import { TestClock } from "effect/testing";
 
 import type { BackendServices } from "../src/backend.js";
-import { ATHLETE_COOKIE, handleBackend } from "../src/backend.js";
+import { handleBackend } from "../src/backend.js";
 
 const SITE = "https://coach.test";
+
+const EMAILS = ["runner@example.com", "swimmer@example.com"] as const;
+
+const email = Schema.decodeSync(EmailSchema);
 
 const crypto = Layer.mergeAll(Aead.layerWebCrypto, Digest.layerWebCrypto).pipe(
   Layer.provideMerge(SecureRandom.layerWebCrypto)
 );
-
-const athleteCookie = (response: Response) =>
-  /sc_athlete=(?<id>[^;]+)/u.exec(response.headers.get("set-cookie") ?? "")
-    ?.groups?.id;
 
 const COACH_TEXT = "Tell me about the race you have in mind.";
 
@@ -74,16 +96,59 @@ const planAdapters = Layer.mergeAll(
   Layer.succeed(PlanRuns, PlanRuns.of({ start: () => Effect.void }))
 );
 
+const authAdapters = signInLayer.pipe(
+  Layer.provideMerge(Auth.memoryLayer("local-test-secret-with-enough-entropy")),
+  Layer.provideMerge(
+    Layer.mergeAll(
+      RecordingMailer.layer,
+      EmailThrottle.memoryLayer(1000, 60),
+      SignInConfig.configLayer({
+        emailLimit: 1000,
+        linkMinutes: 15,
+        sessionDays: 30,
+      })
+    )
+  ),
+  Layer.provideMerge(RuntimeContext.phantom)
+);
+
+type Jar = Ref.Ref<ReadonlyMap<string, string>>;
+
+const cookieHeader = (cookies: ReadonlyMap<string, string>) =>
+  [...cookies].map(([name, value]) => `${name}=${value}`).join("; ");
+
+const remember = (jar: Jar, response: Response) =>
+  Ref.update(jar, (cookies) => {
+    const next = new Map(cookies);
+
+    for (const header of response.headers.getSetCookie()) {
+      const [pair = ""] = header.split(";");
+      const [name = "", value = ""] = pair.split("=");
+      const expired = /max-age=0/iu.test(header) || value === "";
+
+      if (expired) {
+        next.delete(name);
+      } else {
+        next.set(name, value);
+      }
+    }
+
+    return next;
+  });
+
 const harness = Effect.gen(function* makeHarness() {
   const fake = yield* makeFakeSuunto.pipe(
     Effect.provide(Digest.layerWebCrypto)
   );
 
-  const services = yield* Effect.context<BackendServices>().pipe(
+  const context = yield* Effect.context<
+    BackendServices | RecordingMailer
+  >().pipe(
     Effect.provide(
       Layer.mergeAll(
         suuntoLayer,
         planAdapters,
+        authAdapters,
         CoachChatConfig.configLayer({
           maxMessages: 50,
           maxSteps: 4,
@@ -107,189 +172,343 @@ const harness = Effect.gen(function* makeHarness() {
     )
   );
 
-  const send = (path: string, cookie?: string) =>
-    handleBackend(services).pipe(
-      Effect.provideService(
-        HttpServerRequest.HttpServerRequest,
-        HttpServerRequest.fromWeb(
-          new Request(`${SITE}${path}`, {
-            headers:
-              cookie === undefined
-                ? {}
-                : { cookie: `${ATHLETE_COOKIE}=${cookie}` },
-          })
-        )
-      ),
-      Effect.map((response) => HttpServerResponse.toWeb(response))
-    );
+  const mailer = Context.get(context, RecordingMailer);
+  const ip = yield* Ref.make(0);
 
-  const connected = (athlete: string) =>
-    Schema.decodeEffect(AthleteIdSchema)(athlete).pipe(
-      Effect.flatMap((id) =>
-        TrainingHistory.use((history) => history.connected(id))
-      ),
-      Effect.provide(services),
-      Effect.orDie
-    );
+  const nextIp = Ref.updateAndGet(ip, (count) => count + 1).pipe(
+    Effect.map((count) => `198.51.${Math.floor(count / 250)}.${count % 250}`)
+  );
 
-  const backendClient = (cookie: string) =>
-    HttpClient.make((request) =>
-      HttpClientRequest.toWeb(
-        HttpClientRequest.setHeader(
-          request,
-          "cookie",
-          `${ATHLETE_COOKIE}=${cookie}`
-        )
-      ).pipe(
-        Effect.orDie,
-        Effect.flatMap((web) =>
-          handleBackend(services).pipe(
-            Effect.provideService(
-              HttpServerRequest.HttpServerRequest,
-              HttpServerRequest.fromWeb(web)
-            )
-          )
+  const handle = (jar: Jar, request: Request) =>
+    Effect.gen(function* handleRequest() {
+      const headers = new Headers(request.headers);
+      const cookies = yield* Ref.get(jar);
+
+      headers.set("cookie", cookieHeader(cookies));
+      headers.set("cf-connecting-ip", yield* nextIp);
+      headers.set("origin", SITE);
+
+      const response = yield* handleBackend(context).pipe(
+        Effect.provideService(
+          HttpServerRequest.HttpServerRequest,
+          HttpServerRequest.fromWeb(new Request(request, { headers }))
         ),
-        Effect.map((response) =>
-          HttpClientResponse.fromWeb(
-            request,
-            HttpServerResponse.toWeb(response)
-          )
-        )
+        Effect.map((served) => HttpServerResponse.toWeb(served))
+      );
+
+      yield* remember(jar, response);
+
+      return response;
+    });
+
+  const send = (jar: Jar, path: string, method = "GET") =>
+    handle(jar, new Request(`${SITE}${path}`, { method }));
+
+  const clientFor = (jar: Jar) =>
+    HttpClient.make((request) =>
+      HttpClientRequest.toWeb(request).pipe(
+        Effect.orDie,
+        Effect.flatMap((web) => handle(jar, web)),
+        Effect.map((response) => HttpClientResponse.fromWeb(request, response))
       )
     );
 
-  const rpcAs = (cookie: string) =>
+  const protocolFor = (jar: Jar, path: string) =>
+    RpcClient.layerProtocolHttp({ url: `${SITE}${path}` }).pipe(
+      Layer.provide([
+        Layer.succeed(HttpClient.HttpClient, clientFor(jar)),
+        RpcSerialization.layerJson,
+      ])
+    );
+
+  const coachingAs = (jar: Jar) =>
     RpcClient.make(toRpcGroup(coachingContracts).group).pipe(
-      Effect.provide(
-        RpcClient.layerProtocolHttp({ url: `${SITE}/rpc` }).pipe(
-          Layer.provide([
-            Layer.succeed(HttpClient.HttpClient, backendClient(cookie)),
-            RpcSerialization.layerJson,
-          ])
-        )
-      )
+      Effect.provide(protocolFor(jar, "/rpc"))
     );
 
-  const connect = Effect.fn("connect")(function* connect() {
-    const start = yield* send("/suunto/connect");
-    const athlete = athleteCookie(start) ?? "";
-    const grant = yield* fake.approve(start.headers.get("location") ?? "");
-
-    yield* send(
-      `/suunto/callback?${new URLSearchParams({ ...grant }).toString()}`,
-      athlete
+  const accountAs = (jar: Jar) =>
+    RpcClient.make(toRpcGroup(accountContracts).group).pipe(
+      Effect.provide(protocolFor(jar, "/rpc/account"))
     );
 
-    return athlete;
+  const lastLink = mailer.sent.pipe(
+    Effect.map((sent) => new URL(sent.at(-1)?.link ?? SITE))
+  );
+
+  const signIn = Effect.fn("signIn")(function* signIn(
+    jar: Jar,
+    address: string
+  ) {
+    yield* (yield* accountAs(jar)).requestSignInLink({ email: email(address) });
+
+    const link = yield* lastLink;
+
+    return yield* send(jar, `${link.pathname}${link.search}`);
   });
 
-  return { connect, connected, fake, rpcAs, send };
+  const connect = Effect.fn("connect")(function* connect(jar: Jar) {
+    const start = yield* send(jar, "/suunto/connect");
+    const location = start.headers.get("location") ?? "";
+
+    if (!location.startsWith("http")) {
+      return start;
+    }
+
+    const grant = yield* fake.approve(location);
+
+    return yield* send(
+      jar,
+      `/suunto/callback?${new URLSearchParams({ ...grant }).toString()}`
+    );
+  });
+
+  const newJar = Ref.make<ReadonlyMap<string, string>>(new Map());
+
+  return {
+    accountAs,
+    coachingAs,
+    connect,
+    fake,
+    lastLink,
+    newJar,
+    send,
+    signIn,
+  };
+}).pipe(Effect.provide(RuntimeContext.phantom));
+
+const StepSchema = Schema.Struct({
+  email: Schema.Literals([0, 1]),
+  jar: Schema.Literals([0, 1]),
+  kind: Schema.Literals([
+    "signIn",
+    "signOut",
+    "connect",
+    "disconnect",
+    "status",
+  ]),
+});
+
+type Step = typeof StepSchema.Type;
+
+describe("backend sessions", () => {
+  it.effect.prop(
+    "a browser acts only as its signed-in email, and signed-out browsers reach no athlete data",
+    {
+      steps: Schema.Array(StepSchema).check(
+        Schema.isMinLength(1),
+        Schema.isMaxLength(12)
+      ),
+    },
+    ({ steps }) =>
+      Effect.gen(function* checkSessions() {
+        const app = yield* harness;
+        const jars = [yield* app.newJar, yield* app.newJar] as const;
+
+        const signedInAs = new Map<number, string>();
+        const connected = new Set<string>();
+
+        const signIn = Effect.fn("signInStep")(function* signInStep(
+          step: Step
+        ) {
+          const response = yield* app.signIn(
+            jars[step.jar],
+            EMAILS[step.email]
+          );
+
+          expect(response.headers.get("location")).toBe("/?signin=signed-in");
+
+          signedInAs.set(step.jar, EMAILS[step.email]);
+        });
+
+        const signOut = Effect.fn("signOutStep")(function* signOutStep(
+          step: Step
+        ) {
+          const response = yield* app.send(
+            jars[step.jar],
+            "/auth/sign-out",
+            "POST"
+          );
+
+          expect(response.headers.get("location")).toBe("/?signin=signed-out");
+
+          signedInAs.delete(step.jar);
+        });
+
+        const connect = Effect.fn("connectStep")(function* connectStep(
+          step: Step
+        ) {
+          const owner = signedInAs.get(step.jar);
+          const response = yield* app.connect(jars[step.jar]);
+
+          expect(response.headers.get("location")).toBe(
+            owner === undefined ? "/" : "/?suunto=connected"
+          );
+
+          if (owner !== undefined) {
+            connected.add(owner);
+          }
+        });
+
+        const disconnect = Effect.fn("disconnectStep")(function* disconnectStep(
+          step: Step
+        ) {
+          const owner = signedInAs.get(step.jar);
+
+          const response = yield* app.send(
+            jars[step.jar],
+            "/suunto/disconnect",
+            "POST"
+          );
+
+          expect(response.headers.get("location")).toBe(
+            owner === undefined ? "/" : "/?suunto=disconnected"
+          );
+
+          if (owner !== undefined) {
+            connected.delete(owner);
+          }
+        });
+
+        const status = Effect.fn("statusStep")(function* statusStep(
+          step: Step
+        ) {
+          const owner = signedInAs.get(step.jar);
+          const jar = jars[step.jar];
+
+          const account = yield* (yield* app.accountAs(jar)).accountStatus({});
+
+          const suunto = yield* (yield* app.coachingAs(jar))
+            .suuntoStatus({})
+            .pipe(Effect.result);
+
+          expect(account).toStrictEqual(
+            owner === undefined
+              ? AccountStatusSchema.cases.SignedOut.make({})
+              : AccountStatusSchema.cases.SignedIn.make({ email: email(owner) })
+          );
+          expect(Result.getOrUndefined(suunto)).toStrictEqual(
+            owner === undefined
+              ? undefined
+              : { connected: connected.has(owner) }
+          );
+        });
+
+        const run = { connect, disconnect, signIn, signOut, status };
+
+        for (const step of steps) {
+          yield* run[step.kind](step);
+        }
+      }).pipe(Effect.scoped),
+    { arbitrary: { runs: 25 }, timeout: 60_000 }
+  );
+
+  it.effect(
+    "refuses a reused or missing sign-in link and never sets an anonymous cookie",
+    () =>
+      Effect.gen(function* refusesLinks() {
+        const app = yield* harness;
+        const jar = yield* app.newJar;
+
+        yield* app.signIn(jar, EMAILS[0]);
+
+        const link = yield* app.lastLink;
+        const stranger = yield* app.newJar;
+
+        const reused = yield* app.send(
+          stranger,
+          `${link.pathname}${link.search}`
+        );
+
+        const missing = yield* app.send(stranger, "/auth/verify");
+        const rpc = yield* app.send(stranger, "/rpc", "POST");
+
+        expect(reused.headers.get("location")).toBe("/?signin=expired");
+        expect(missing.headers.get("location")).toBe("/?signin=expired");
+        expect(rpc.status).toBe(401);
+        expect(reused.headers.get("set-cookie")).toBeNull();
+        expect(rpc.headers.get("set-cookie")).toBeNull();
+      }).pipe(Effect.scoped)
+  );
 });
 
 describe("backend Suunto routes", () => {
   it.effect(
-    "gives a new browser an athlete cookie and connects that athlete only",
-    () =>
-      Effect.gen(function* connectFlow() {
-        const { connected, fake, send } = yield* harness;
-
-        const start = yield* send("/suunto/connect");
-        const athlete = athleteCookie(start);
-        const authorizeUrl = start.headers.get("location") ?? "";
-
-        expect(start.status).toBe(302);
-        expect(athlete).toBeDefined();
-        expect(start.headers.get("set-cookie")).toContain("HttpOnly");
-        expect(start.headers.get("set-cookie")).toContain("Secure");
-        expect(new URL(authorizeUrl).searchParams.get("redirect_uri")).toBe(
-          `${SITE}/suunto/callback`
-        );
-
-        const grant = yield* fake.approve(authorizeUrl);
-        const query = new URLSearchParams({ ...grant }).toString();
-
-        const stranger = yield* send(`/suunto/callback?${query}`);
-        expect(stranger.headers.get("location")).toBe("/?suunto=expired");
-        expect(yield* connected(athlete ?? "")).toBe(false);
-
-        const secondGrant = yield* fake.approve(
-          (yield* send("/suunto/connect", athlete)).headers.get("location") ??
-            ""
-        );
-
-        const callback = yield* send(
-          `/suunto/callback?${new URLSearchParams({ ...secondGrant }).toString()}`,
-          athlete
-        );
-
-        expect(callback.headers.get("location")).toBe("/?suunto=connected");
-        expect(callback.headers.get("set-cookie")).toBeNull();
-        expect(yield* connected(athlete ?? "")).toBe(true);
-      })
-  );
-
-  it.effect(
-    "logs why a sign-in failed without logging the code, state, or athlete id",
+    "logs why a Suunto sign-in failed without the code, state, or athlete id",
     () =>
       Effect.gen(function* logsFailure() {
-        const { fake, send } = yield* harness;
+        const app = yield* harness;
+        const jar = yield* app.newJar;
         const lines: string[] = [];
 
         const capture = Logger.formatJson.pipe(
           Logger.map((line) => lines.push(line))
         );
 
-        const start = yield* send("/suunto/connect");
-        const athlete = athleteCookie(start) ?? "";
-        const grant = yield* fake.approve(start.headers.get("location") ?? "");
+        yield* app.signIn(jar, EMAILS[0]);
+
+        const start = yield* app.send(jar, "/suunto/connect");
+
+        const grant = yield* app.fake.approve(
+          start.headers.get("location") ?? ""
+        );
 
         yield* TestClock.adjust("11 minutes");
 
-        const callback = yield* send(
-          `/suunto/callback?${new URLSearchParams({ ...grant }).toString()}`,
-          athlete
-        ).pipe(Effect.provide(Logger.layer([capture])));
+        const callback = yield* app
+          .send(
+            jar,
+            `/suunto/callback?${new URLSearchParams({ ...grant }).toString()}`
+          )
+          .pipe(Effect.provide(Logger.layer([capture])));
 
+        const account = yield* (yield* app.accountAs(jar)).accountStatus({});
         const logged = lines.join("\n");
 
+        expect(account._tag).toBe("SignedIn");
         expect(callback.headers.get("location")).toBe("/?suunto=expired");
         expect(logged).toContain("Suunto sign-in could not finish");
         expect(logged).toContain('"reason":"expired"');
         expect(logged).toContain('"path":"/suunto/callback"');
         expect(logged).not.toContain(grant.code);
         expect(logged).not.toContain(grant.state);
-        expect(logged).not.toContain(athlete);
-      })
+        expect(logged).not.toContain(EMAILS[0]);
+      }).pipe(Effect.scoped)
   );
 
   it.effect("reports a cancelled Suunto sign-in without calling Suunto", () =>
     Effect.gen(function* cancelled() {
-      const { fake, send } = yield* harness;
+      const app = yield* harness;
+      const jar = yield* app.newJar;
 
-      const response = yield* send(
+      yield* app.signIn(jar, EMAILS[0]);
+
+      const response = yield* app.send(
+        jar,
         "/suunto/callback?error=access_denied&state=anything"
       );
 
       expect(response.headers.get("location")).toBe("/?suunto=denied");
-      expect((yield* fake.state).tokenCalls).toBe(0);
-    })
+      expect((yield* app.fake.state).tokenCalls).toBe(0);
+    }).pipe(Effect.scoped)
   );
 });
 
 describe("backend /rpc", () => {
-  it.effect("answers coachTurn as the athlete named by the cookie", () =>
+  it.effect("answers coachTurn as the session's athlete", () =>
     Effect.gen(function* coachTurnOverRpc() {
-      const { connect, rpcAs, send } = yield* harness;
+      const app = yield* harness;
+      const runner = yield* app.newJar;
+      const swimmer = yield* app.newJar;
 
-      const athlete = yield* connect();
-      const stranger = athleteCookie(yield* send("/suunto/connect")) ?? "";
+      yield* app.signIn(runner, EMAILS[0]);
+      yield* app.connect(runner);
+      yield* app.signIn(swimmer, EMAILS[1]);
 
       const turn = { transcript: [] };
 
-      const reply = yield* (yield* rpcAs(athlete)).coachTurn(turn);
+      const reply = yield* (yield* app.coachingAs(runner)).coachTurn(turn);
 
-      const refusal = yield* (yield* rpcAs(stranger))
+      const refusal = yield* (yield* app.coachingAs(swimmer))
         .coachTurn(turn)
         .pipe(Effect.flip);
 
