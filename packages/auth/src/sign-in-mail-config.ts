@@ -6,7 +6,6 @@ export class SignInMailConfig extends ConfigService.Service<SignInMailConfig>()(
   {
     sender: Config.NonEmptyString("SIGN_IN_SENDER"),
     sendingDomain: Config.NonEmptyString("SIGN_IN_EMAIL_DOMAIN"),
-    zoneId: Config.NonEmptyString("SIGN_IN_EMAIL_ZONE_ID"),
   }
 ) {}
 

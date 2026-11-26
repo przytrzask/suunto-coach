@@ -307,6 +307,13 @@ Signing in on staging asks the existing staging athlete to reconnect Suunto, as 
 - [ ] The link works once and fails after 15 minutes. A fourth request within a minute for the same email is refused.
 - [ ] Signed out, `/suunto/connect` redirects to `/`.
 
+### Implementation Notes (Phase 5)
+
+- The Alchemy Cloudflare login lacked `email-sending.read` and `email-sending.write`, so the plan failed with `Forbidden: Authentication error`. Adding them through `pnpm --filter @rat-stack/infra exec alchemy profile edit` fixed the plan.
+- The first deploy took the backend down. The rate-limit binding was named `SIGN_IN_EMAIL_LIMIT`, the same as the setting. Alchemy reads settings from the Worker env by name at runtime, so the setting resolved to the binding and the Worker failed to start. The Alchemy bridge surfaced this only as "[object Object]". The binding is now `SIGN_IN_EMAIL_THROTTLE`. `packages/auth/test/binding-names.test.ts` fails if a binding name matches any `.env.schema` setting.
+- `rpc-worker.ts` logs the full cause when the Worker fails to start or a request dies outside its routes. Without that log, Cloudflare showed only "[object Object]".
+- `SignInSendingDomain` moved from the Worker's startup into the Stack (`apps/infra/alchemy.run.ts`). It is account infrastructure, and the Worker never uses it at runtime. `SIGN_IN_EMAIL_ZONE_ID` is now read only at plan time.
+
 ## Open Questions
 
 1. ~~How session cookies leave a capability.~~ Settled by the owner after Phase 4: option B. `Schema.Redacted` hides values from logs but JSON-encodes them in plain text, so cookies in a contract output would leak the moment that capability was projected or recorded. A per-request `SessionCookieJar` (`packages/core/src/coaching/session-cookie-jar.ts`) now takes them: the capabilities write to it, and `settingCookies` in `apps/api/src/backend.ts` copies the jar onto the redirect. `packages/core/test/coaching/sign-in.test.ts` checks that the encoded outputs are exactly `{"signedIn":true}` and `{"signedIn":false}`.

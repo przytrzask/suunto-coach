@@ -122,6 +122,17 @@ export default class RpcBackend extends Cloudflare.Workers.RpcWorker<RpcBackend>
       Layer.mergeAll(backendLayer, Cloudflare.Queues.EventSourceLive)
     ),
     Effect.catchTag("TokenSealBroken", (broken) => Effect.die(broken)),
-    Effect.map((services) => Effect.succeed(handleBackend(services)))
+    Effect.tapCause((cause) =>
+      Effect.logError("RpcBackend failed to start", cause)
+    ),
+    Effect.map((services) =>
+      Effect.succeed(
+        handleBackend(services).pipe(
+          Effect.tapCause((cause) =>
+            Effect.logError("Backend request failed outside its routes", cause)
+          )
+        )
+      )
+    )
   )
 ) {}

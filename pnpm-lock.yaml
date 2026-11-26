@@ -353,6 +353,9 @@ importers:
       '@rat-stack/api':
         specifier: workspace:*
         version: link:../api
+      '@rat-stack/auth':
+        specifier: workspace:*
+        version: link:../../packages/auth
       '@rat-stack/web':
         specifier: workspace:*
         version: link:../web

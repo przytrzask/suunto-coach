@@ -7,12 +7,14 @@ import { SignInConfig } from "./sign-in-config.js";
 
 export const SIGN_IN_EMAIL_LIMIT_NAMESPACE = 4201;
 
+export const EMAIL_THROTTLE_BINDING = "SIGN_IN_EMAIL_THROTTLE";
+
 export const cloudflareEmailThrottleLayer = Layer.effect(
   EmailThrottle,
   Effect.gen(function* makeCloudflareEmailThrottle() {
     const { emailLimit } = yield* SignInConfig;
 
-    const limiter = yield* Cloudflare.RateLimit("SIGN_IN_EMAIL_LIMIT", {
+    const limiter = yield* Cloudflare.RateLimit(EMAIL_THROTTLE_BINDING, {
       namespaceId: SIGN_IN_EMAIL_LIMIT_NAMESPACE,
       simple: { limit: emailLimit, period: 60 },
     });

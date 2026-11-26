@@ -8,7 +8,9 @@ import { SignInMailConfig, sendsFrom } from "./sign-in-mail-config.js";
 import { SignInSenderMissing } from "./sign-in-sender-missing.js";
 import { SignInSenderOutsideDomain } from "./sign-in-sender-outside-domain.js";
 
-export const SignInEmail = Cloudflare.Email.SendEmail("SIGN_IN_EMAIL");
+export const SIGN_IN_EMAIL_BINDING = "SIGN_IN_EMAIL";
+
+export const SignInEmail = Cloudflare.Email.SendEmail(SIGN_IN_EMAIL_BINDING);
 
 const SUBJECT = "Your Suunto Coach sign-in link";
 
@@ -34,19 +36,13 @@ const htmlOf = (mail: SignInMail) =>
 export const cloudflareMailerLayer = Layer.effect(
   Mailer,
   Effect.gen(function* makeCloudflareMailer() {
-    const { sender, sendingDomain, zoneId } = yield* SignInMailConfig;
+    const { sender, sendingDomain } = yield* SignInMailConfig;
 
     if (!sendsFrom(sender, sendingDomain)) {
       return yield* Effect.die(
         new SignInSenderOutsideDomain({ sender, sendingDomain })
       );
     }
-
-    yield* Cloudflare.Email.SendingSubdomain("SignInSendingDomain", {
-      name: sendingDomain,
-      previewEnabled: false,
-      zoneId,
-    });
 
     const email = yield* Cloudflare.Email.Send(yield* SignInEmail);
 

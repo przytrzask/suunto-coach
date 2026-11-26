@@ -20,10 +20,15 @@ export { EMAIL_LIMIT_PERIOD_SECONDS, SignInConfig } from "./sign-in-config.js";
 
 export { signInLayer } from "./sign-in-layer.js";
 
-export { cloudflareMailerLayer, SignInEmail } from "./cloudflare-mailer.js";
+export {
+  cloudflareMailerLayer,
+  SIGN_IN_EMAIL_BINDING,
+  SignInEmail,
+} from "./cloudflare-mailer.js";
 
 export {
   cloudflareEmailThrottleLayer,
+  EMAIL_THROTTLE_BINDING,
   SIGN_IN_EMAIL_LIMIT_NAMESPACE,
 } from "./cloudflare-email-throttle.js";
 
@@ -34,5 +39,7 @@ export {
 } from "./sign-in-mail-config.js";
 
 export { SignInSenderOutsideDomain } from "./sign-in-sender-outside-domain.js";
+
+export { SignInSendingDomain } from "./sign-in-sending-domain.js";
 
 export { SignInSenderMissing } from "./sign-in-sender-missing.js";
