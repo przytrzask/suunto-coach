@@ -263,7 +263,7 @@ Tests:
 
 #### Manual Verification
 
-- [ ] `pnpm dev`: sign in with the logged link, connect the dev Suunto, chat, then sign out. Compare each state with the mockup.
+- [x] `pnpm dev`: sign in with the logged link, connect the dev Suunto, chat, then sign out. Compare each state with the mockup.
 - [ ] Keyboard only: the email field, the submit button, and Sign out all show the pink focus ring.
 
 ### Implementation Notes (Phase 4)
