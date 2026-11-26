@@ -18,6 +18,7 @@ import {
   CurrentAccount,
   CurrentAthlete,
   disconnectSuunto,
+  SessionCookieJar,
   SignIn,
   SignInCaller,
   signOut,
@@ -40,6 +41,7 @@ import {
   Layer,
   Option,
   Redacted,
+  Ref,
   Schema,
 } from "effect";
 import type * as LanguageModel from "effect/ai/LanguageModel";
@@ -106,12 +108,29 @@ const signInFailed =
       Effect.as(signInHomeWith(outcome))
     );
 
+const settingCookies = <E, R>(
+  location: string,
+  handler: Effect.Effect<unknown, E, R | SessionCookieJar>
+) =>
+  Effect.gen(function* settingSessionCookies() {
+    const jar = yield* Ref.make<SessionCookies>({ cookies: [] });
+
+    yield* handler.pipe(
+      Effect.provideService(SessionCookieJar, {
+        set: (cookies) => Ref.set(jar, cookies),
+      })
+    );
+
+    return redirectWithCookies(location, yield* Ref.get(jar));
+  });
+
 const verify = (query: URLSearchParams) =>
   Schema.decodeUnknownEffect(completeSignInContract.input)({
     token: query.get("token") ?? undefined,
   }).pipe(
-    Effect.flatMap(completeSignIn.handler),
-    Effect.map((cookies) => redirectWithCookies("/?signin=signed-in", cookies)),
+    Effect.flatMap((input) =>
+      settingCookies("/?signin=signed-in", completeSignIn.handler(input))
+    ),
     Effect.tap(() => Effect.logInfo("Signed in")),
     Effect.catchTags({
       SchemaError: signInFailed("expired"),
@@ -121,8 +140,10 @@ const verify = (query: URLSearchParams) =>
     })
   );
 
-const signOutRoute = signOut.handler({}).pipe(
-  Effect.map((cookies) => redirectWithCookies("/?signin=signed-out", cookies)),
+const signOutRoute = settingCookies(
+  "/?signin=signed-out",
+  signOut.handler({})
+).pipe(
   Effect.tap(() => Effect.logInfo("Signed out")),
   Effect.catchTag("SignInUnavailable", signInFailed("unavailable"))
 );

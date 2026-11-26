@@ -8,7 +8,12 @@ import {
   signOutContract,
 } from "../contracts.js";
 import { AccountStatusSchema, SIGN_IN_VERIFY_PATH } from "./account.js";
-import { CurrentAccount, SignIn, SignInCaller } from "./ports.js";
+import {
+  CurrentAccount,
+  SessionCookieJar,
+  SignIn,
+  SignInCaller,
+} from "./ports.js";
 
 export const requestSignInLink = implement(
   requestSignInLinkContract,
@@ -41,16 +46,22 @@ export const accountStatus = implement(accountStatusContract, () =>
 export const completeSignIn = implement(completeSignInContract, ({ token }) =>
   Effect.gen(function* handleCompleteSignIn() {
     const caller = yield* SignInCaller;
+    const cookies = yield* (yield* SignIn).complete(token, caller);
 
-    return yield* (yield* SignIn).complete(token, caller);
+    yield* (yield* SessionCookieJar).set(cookies);
+
+    return { signedIn: true as const };
   })
 );
 
 export const signOut = implement(signOutContract, () =>
   Effect.gen(function* handleSignOut() {
     const caller = yield* SignInCaller;
+    const cookies = yield* (yield* SignIn).signOut(caller);
 
-    return yield* (yield* SignIn).signOut(caller);
+    yield* (yield* SessionCookieJar).set(cookies);
+
+    return { signedIn: false as const };
   })
 );
 

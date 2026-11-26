@@ -63,6 +63,7 @@ export {
   CurrentAthlete,
   PlanRuns,
   PlanStore,
+  SessionCookieJar,
   SignIn,
   SignInCaller,
   SuuntoLink,

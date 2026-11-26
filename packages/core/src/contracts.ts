@@ -1,11 +1,7 @@
 import { defineContract } from "@rat-stack/capability/contract";
 import { Schema } from "effect";
 
-import {
-  AccountStatusSchema,
-  EmailSchema,
-  SessionCookiesSchema,
-} from "./coaching/account.js";
+import { AccountStatusSchema, EmailSchema } from "./coaching/account.js";
 import { CoachReplySchema, CoachTurnInputSchema } from "./coaching/chat.js";
 import {
   ChatLimitReached,
@@ -264,7 +260,7 @@ export const accountStatusContract = defineContract("accountStatus", {
 export const completeSignInContract = defineContract("completeSignIn", {
   annotations: { openWorld: true },
   description:
-    "Finish signing in with the token from an emailed link and return the session cookies to set",
+    "Finish signing in with the token from an emailed link; the session cookies go to the request's cookie jar, never into this output",
   failure: Schema.Union([
     SignInLinkInvalid,
     SignInThrottled,
@@ -273,15 +269,16 @@ export const completeSignInContract = defineContract("completeSignIn", {
   input: Schema.Struct({
     token: Schema.NonEmptyString.check(Schema.isMaxLength(256)),
   }),
-  output: SessionCookiesSchema,
+  output: Schema.Struct({ signedIn: Schema.Literal(true) }),
 });
 
 export const signOutContract = defineContract("signOut", {
   annotations: { destructive: true, idempotent: true },
-  description: "End the caller's session and return the cookies that clear it",
+  description:
+    "End the caller's session; the cookies that clear it go to the request's cookie jar",
   failure: SignInUnavailable,
   input: Schema.Struct({}),
-  output: SessionCookiesSchema,
+  output: Schema.Struct({ signedIn: Schema.Literal(false) }),
 });
 
 export const accountContracts = [

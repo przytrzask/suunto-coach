@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Context, Effect, Layer, Option, Ref, Schema } from "effect";
+import { Context, Effect, Layer, Option, Redacted, Ref, Schema } from "effect";
 
 import {
   AccountStatusSchema,
@@ -9,14 +9,21 @@ import type { Email } from "../../src/coaching/account.js";
 import { SignInThrottled } from "../../src/coaching/errors.js";
 import {
   CurrentAccount,
+  SessionCookieJar,
   SignIn,
   SignInCaller,
 } from "../../src/coaching/ports.js";
 import {
   accountStatus,
+  completeSignIn,
   requestSignInLink,
+  signOut,
 } from "../../src/coaching/sign-in-capabilities.js";
 import { AthleteIdSchema } from "../../src/coaching/training.js";
+import {
+  completeSignInContract,
+  signOutContract,
+} from "../../src/contracts.js";
 
 const email = Schema.decodeSync(EmailSchema);
 
@@ -36,6 +43,11 @@ class RecordedLinks extends Context.Service<
   RecordedLinks,
   Effect.Effect<readonly Requested[]>
 >()("test/RecordedLinks") {}
+
+const SESSION_COOKIE =
+  "better-auth.session_token=secret; Path=/; HttpOnly; SameSite=Lax";
+
+const CLEARED_COOKIE = "better-auth.session_token=; Max-Age=0; Path=/";
 
 const unused = () => Effect.die("not used in this test");
 
@@ -152,5 +164,50 @@ describe("sign-in capabilities", () => {
         })
       );
     })
+  );
+
+  it.effect(
+    "hands session cookies to the request's jar, never to the capability's output",
+    () =>
+      Effect.gen(function* testCookiesStayOutOfContracts() {
+        const jar = yield* Ref.make<readonly string[]>([]);
+
+        const cookieJar = Layer.succeed(SessionCookieJar, {
+          set: ({ cookies }) => Ref.set(jar, cookies.map(Redacted.value)),
+        });
+
+        const issuing = Layer.succeed(
+          SignIn,
+          SignIn.of({
+            complete: () =>
+              Effect.succeed({ cookies: [Redacted.make(SESSION_COOKIE)] }),
+            requestLink: unused,
+            session: unused,
+            signOut: () =>
+              Effect.succeed({ cookies: [Redacted.make(CLEARED_COOKIE)] }),
+          })
+        );
+
+        const services = Layer.mergeAll(cookieJar, issuing, caller);
+
+        const signedIn = yield* completeSignIn
+          .handler({ token: "token" })
+          .pipe(Effect.provide(services));
+
+        expect(yield* Ref.get(jar)).toStrictEqual([SESSION_COOKIE]);
+
+        const signedOut = yield* signOut
+          .handler({})
+          .pipe(Effect.provide(services));
+
+        expect(yield* Ref.get(jar)).toStrictEqual([CLEARED_COOKIE]);
+
+        const wire = JSON.stringify([
+          yield* Schema.encodeEffect(completeSignInContract.output)(signedIn),
+          yield* Schema.encodeEffect(signOutContract.output)(signedOut),
+        ]);
+
+        expect(wire).toBe('[{"signedIn":true},{"signedIn":false}]');
+      })
   );
 });

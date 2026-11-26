@@ -122,10 +122,10 @@ class SignIn extends Context.Service<
 | --- | --- | --- | --- |
 | `requestSignInLink` | `{ email }` (trimmed, lowercased, `isEmail`-style check) | `{ sent: true }` | `SignInThrottled`, `SignInUnavailable` |
 | `accountStatus` | `{}` | `SignedOut` or `SignedIn { email }` | never |
-| `completeSignIn` | `{ token }` | `{ cookies }` | `SignInLinkInvalid`, `SignInUnavailable` |
-| `signOut` | `{}` | `{ cookies }` | `SignInUnavailable` |
+| `completeSignIn` | `{ token }` | `{ signedIn: true }` | `SignInLinkInvalid`, `SignInThrottled`, `SignInUnavailable` |
+| `signOut` | `{}` | `{ signedIn: false }` | `SignInUnavailable` |
 
-`requestSignInLink` replies `{ sent: true }` for every valid email, known or not, so the reply never tells anyone whether an address has an account. `SessionCookies` carries the `Set-Cookie` values better-auth produced as `Redacted` strings. These two capabilities are not in any RPC group, so the cookies never reach a client as data. See Open Questions.
+`requestSignInLink` replies `{ sent: true, expiresInMinutes }` for every valid email, known or not, so the reply never tells anyone whether an address has an account. The `SignIn` port returns better-auth's `Set-Cookie` values as `Redacted` strings. `completeSignIn` and `signOut` hand them to a per-request `SessionCookieJar` and never return them, so no projection, devtools recording, or log can carry a session cookie (Open Question 1).
 
 Tests in `packages/core/test/coaching/`:
 
@@ -309,5 +309,5 @@ Signing in on staging asks the existing staging athlete to reconnect Suunto, as 
 
 ## Open Questions
 
-1. **How session cookies leave a capability.** Implemented as recommended, pending your confirmation: The plan above has `completeSignIn` and `signOut` return better-auth's `Set-Cookie` values as `Redacted` strings, and the route copies them onto the redirect. The alternative is a small `ResponseCookies` service that the adapter writes to and the route reads, which keeps cookies out of the contract schemas. I recommend the `Redacted` output: it is simpler, and the two capabilities are never projected to RPC, MCP, or code mode. Confirm or switch.
+1. ~~How session cookies leave a capability.~~ Settled by the owner after Phase 4: option B. `Schema.Redacted` hides values from logs but JSON-encodes them in plain text, so cookies in a contract output would leak the moment that capability was projected or recorded. A per-request `SessionCookieJar` (`packages/core/src/coaching/session-cookie-jar.ts`) now takes them: the capabilities write to it, and `settingCookies` in `apps/api/src/backend.ts` copies the jar onto the redirect. `packages/core/test/coaching/sign-in.test.ts` checks that the encoded outputs are exactly `{"signedIn":true}` and `{"signedIn":false}`.
 2. ~~Do 401s reach the Foldkit client as a status?~~ Settled in Phase 3: no. They arrive as an `RpcClientError`, and Phase 4 re-checks the account when one happens (see the Phase 3 notes).
