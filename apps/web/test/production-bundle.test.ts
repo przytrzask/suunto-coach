@@ -10,6 +10,9 @@ const forbidden = [
   "Development coach only",
   "@rat-stack/web/DevSuunto",
   "dev-athlete",
+  "Development sign-in link",
+  "/dev/sign-in-link",
+  "development-only-secret-for-the-memory-auth-store",
 ];
 
 describe("production bundle", () => {

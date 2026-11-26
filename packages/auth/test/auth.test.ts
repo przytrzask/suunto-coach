@@ -1,136 +1,155 @@
-import { expect, it } from "@effect/vitest";
-import { defineContract } from "@rat-stack/capability/define";
-import { toRpcGroup } from "@rat-stack/capability/rpc-group";
-import { PersonIdSchema } from "@rat-stack/database";
+import { describe, expect, it } from "@effect/vitest";
 import { RuntimeContext } from "alchemy";
-import { Context, Effect, Fiber, Layer, Queue, Schema } from "effect";
-import type * as Headers from "effect/http/Headers";
+import { Effect, Layer, Schema } from "effect";
+import * as Digest from "effect/crypto/Digest";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
-import { RpcClient, RpcServer } from "effect/rpc";
-import type { RpcGroup } from "effect/rpc";
-import type * as RpcMessage from "effect/rpc/RpcMessage";
 
 import {
   Auth,
-  CurrentPerson,
-  CurrentPersonMiddleware,
-  CurrentPersonMiddlewareLayer,
-  Unauthenticated,
+  EmailThrottle,
+  RecordingMailer,
+  SignInConfig,
 } from "../src/index.js";
 
-const authSecret = "local-test-secret-with-enough-entropy";
+const ORIGIN = "http://auth.test";
 
-const currentPersonContract = defineContract("currentPerson", {
-  description: "Return the signed-in person's id.",
-  failure: Schema.Never,
-  input: Schema.Struct({}),
-  output: PersonIdSchema,
-});
+const VERIFY_URL = `${ORIGIN}/auth/magic-link/verify`;
 
-const PersonRpcs = toRpcGroup([currentPersonContract]).group.middleware(
-  CurrentPersonMiddleware
+const EMAIL_LIMIT = 3;
+
+const authLayer = Auth.memoryLayer(
+  "local-test-secret-with-enough-entropy"
+).pipe(
+  Layer.provideMerge(
+    Layer.mergeAll(
+      RecordingMailer.layer,
+      EmailThrottle.memoryLayer(EMAIL_LIMIT, 60),
+      SignInConfig.configLayer({
+        emailLimit: EMAIL_LIMIT,
+        linkMinutes: 15,
+        sessionDays: 30,
+      }),
+      Digest.layerWebCrypto
+    )
+  ),
+  Layer.provideMerge(RuntimeContext.phantom)
 );
 
-const personHandler = PersonRpcs.toLayerHandler("currentPerson", () =>
-  Effect.map(Effect.context<CurrentPerson>(), (context) =>
-    Context.get(context, CurrentPerson)
-  )
-);
-
-const authAndMiddleware = Layer.provideMerge(
-  CurrentPersonMiddlewareLayer,
-  Auth.memoryLayer(authSecret)
-);
-
-const services = Layer.provideMerge(
-  Layer.mergeAll(personHandler, authAndMiddleware),
-  RuntimeContext.phantom
-);
-
-it.effect("signs up, signs in, reads a session, and protects an RPC call", () =>
-  Effect.gen(function* testAuthAndRpc() {
+const send = (request: Request) =>
+  Effect.gen(function* sendToAuth() {
     const auth = yield* Auth;
 
-    const signUp = yield* auth.api.signUpEmail({
-      body: {
-        email: "auth-test@example.com",
-        name: "Auth Test",
-        password: "password1234",
-      },
-    });
-
-    const personId = yield* Schema.decodeEffect(PersonIdSchema)(signUp.user.id);
-
-    const signInResponse = yield* auth.fetch.pipe(
+    const response = yield* auth.fetch.pipe(
       Effect.provideService(
         HttpServerRequest.HttpServerRequest,
-        HttpServerRequest.fromWeb(
-          new Request("http://auth.test/auth/sign-in/email", {
-            body: JSON.stringify({
-              email: "auth-test@example.com",
-              password: "password1234",
-            }),
-            headers: { "content-type": "application/json" },
-            method: "POST",
-          })
-        )
-      ),
-      Effect.flatMap((response) =>
-        Effect.sync(() => HttpServerResponse.toWeb(response))
-      ),
-      Effect.orDie
+        HttpServerRequest.fromWeb(request)
+      )
     );
 
-    expect(signInResponse.status).toBe(200);
+    return HttpServerResponse.toWeb(response);
+  });
 
-    const cookie = signInResponse.headers
-      .getSetCookie()
-      .map((value) => value.split(";")[0])
-      .join("; ");
+const requestLink = (email: string, ip: string) =>
+  send(
+    new Request(`${ORIGIN}/auth/sign-in/magic-link`, {
+      body: JSON.stringify({ email, metadata: { verifyUrl: VERIFY_URL } }),
+      headers: {
+        "cf-connecting-ip": ip,
+        "content-type": "application/json",
+        origin: ORIGIN,
+      },
+      method: "POST",
+    })
+  );
 
-    expect(cookie).not.toBe("");
+const cookieFrom = (response: Response) =>
+  response.headers
+    .getSetCookie()
+    .map((value) => value.split(";")[0])
+    .join("; ");
 
-    const session = yield* auth.getSession(new globalThis.Headers({ cookie }));
+describe("magic link sign-in", () => {
+  it.effect(
+    "mails a single-use link that signs the person in with a session",
+    () =>
+      Effect.gen(function* testMagicLink() {
+        const requested = yield* requestLink(
+          "Runner@Example.com",
+          "203.0.113.1"
+        );
 
-    expect(session?.user.id).toBe(personId);
+        expect(requested.status).toBe(200);
 
-    const responses =
-      yield* Queue.unbounded<
-        RpcMessage.FromServer<RpcGroup.Rpcs<typeof PersonRpcs>>
-      >();
+        const [mail] = yield* (yield* RecordingMailer).sent;
 
-    const server = yield* RpcServer.makeNoSerialization(PersonRpcs, {
-      onFromServer: (message) =>
-        Queue.offer(responses, message).pipe(Effect.asVoid),
-    });
+        expect(mail?.to).toBe("runner@example.com");
+        expect(mail?.expiresInMinutes).toBe(15);
+        expect(mail?.link.startsWith(`${VERIFY_URL}?token=`)).toBe(true);
 
-    const { client, write } = yield* RpcClient.makeNoSerialization<
-      RpcGroup.Rpcs<typeof PersonRpcs>,
-      Unauthenticated
-    >(PersonRpcs, {
-      onFromClient: ({ message }) => server.write(1, message),
-    });
+        const link = mail?.link ?? "";
 
-    const callCurrentPerson = (headers: Headers.Input = {}) =>
-      Effect.gen(function* performCurrentPersonRequest() {
-        const pending = yield* client
-          .currentPerson({}, { headers })
-          .pipe(Effect.forkChild);
+        const verified = yield* send(new Request(link));
 
-        const response = yield* Queue.take(responses);
+        expect(verified.status).toBe(200);
 
-        yield* write(response);
+        const session = yield* (yield* Auth).getSession(
+          new Headers({ cookie: cookieFrom(verified) })
+        );
 
-        return yield* pending.pipe(Fiber.join);
-      });
+        expect(session?.user.email).toBe("runner@example.com");
 
-    const authenticatedPerson = yield* callCurrentPerson({ cookie });
+        const reused = yield* send(new Request(link));
 
-    expect(authenticatedPerson).toBe(personId);
+        expect(reused.status).toBe(302);
+        expect(reused.headers.get("location")).toContain("INVALID_TOKEN");
+      }).pipe(Effect.provide(authLayer))
+  );
 
-    const anonymousFailure = yield* Effect.flip(callCurrentPerson());
+  it.effect("refuses password sign-up", () =>
+    Effect.gen(function* testNoPasswords() {
+      const response = yield* send(
+        new Request(`${ORIGIN}/auth/sign-up/email`, {
+          body: JSON.stringify({
+            email: "runner@example.com",
+            name: "Runner",
+            password: "password1234",
+          }),
+          headers: { "content-type": "application/json", origin: ORIGIN },
+          method: "POST",
+        })
+      );
 
-    expect(anonymousFailure).toBeInstanceOf(Unauthenticated);
-  }).pipe(Effect.provide(services))
-);
+      expect(response.status).toBeGreaterThanOrEqual(400);
+      expect(cookieFrom(response)).toBe("");
+    }).pipe(Effect.provide(authLayer))
+  );
+
+  it.effect.prop(
+    "mails at most the per-email limit of links in one minute, whatever the IP",
+    {
+      requests: Schema.Int.check(Schema.isBetween({ maximum: 8, minimum: 1 })),
+    },
+    ({ requests }) =>
+      Effect.gen(function* testEmailThrottle() {
+        const statuses: number[] = [];
+
+        for (let index = 0; index < requests; index += 1) {
+          const response = yield* requestLink(
+            "runner@example.com",
+            `198.51.100.${index + 1}`
+          );
+
+          statuses.push(response.status);
+        }
+
+        const sent = yield* (yield* RecordingMailer).sent;
+
+        expect(sent).toHaveLength(Math.min(requests, EMAIL_LIMIT));
+        expect(statuses.filter((status) => status === 429)).toHaveLength(
+          Math.max(0, requests - EMAIL_LIMIT)
+        );
+      }).pipe(Effect.provide(authLayer)),
+    { arbitrary: { runs: 20 } }
+  );
+});

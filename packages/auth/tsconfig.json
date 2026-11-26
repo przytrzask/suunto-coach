@@ -6,6 +6,7 @@
         "name": "@effect/language-service",
         "allowedUnstableApis": [
           "@effect/vitest",
+          "effect/crypto/Digest",
           "effect/Arbitrary",
           "effect/http/Headers",
           "effect/http/HttpServerRequest",

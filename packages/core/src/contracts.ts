@@ -1,11 +1,19 @@
 import { defineContract } from "@rat-stack/capability/contract";
 import { Schema } from "effect";
 
+import {
+  AccountStatusSchema,
+  EmailSchema,
+  SessionCookiesSchema,
+} from "./coaching/account.js";
 import { CoachReplySchema, CoachTurnInputSchema } from "./coaching/chat.js";
 import {
   ChatLimitReached,
   CoachUnavailable,
   PlanStoreUnavailable,
+  SignInLinkInvalid,
+  SignInThrottled,
+  SignInUnavailable,
   SuuntoConnectionFailed,
   SuuntoNotConnected,
   TrainingHistoryUnavailable,
@@ -36,11 +44,28 @@ export {
   CoachUnavailable,
   PlanRejected,
   PlanStoreUnavailable,
+  SignInLinkInvalid,
+  SignInThrottled,
+  SignInUnavailable,
   SuuntoConnectionFailed,
   SuuntoNotConnected,
   TrainingHistoryUnavailable,
   UnknownPlan,
 } from "./coaching/errors.js";
+
+export {
+  AccountSchema,
+  AccountStatusSchema,
+  EMAIL_MAX_LENGTH,
+  EmailSchema,
+  SIGN_IN_VERIFY_PATH,
+  SIGN_OUT_PATH,
+  SessionCookiesSchema,
+  type Account,
+  type AccountStatus,
+  type Email,
+  type SessionCookies,
+} from "./coaching/account.js";
 
 export {
   SuuntoConnectionFailureSchema,
@@ -215,6 +240,54 @@ export const disconnectSuuntoContract = defineContract("disconnectSuunto", {
   input: Schema.Struct({}),
   output: Schema.Struct({ connected: Schema.Literal(false) }),
 });
+
+export const requestSignInLinkContract = defineContract("requestSignInLink", {
+  annotations: { openWorld: true },
+  description:
+    "Email a single-use sign-in link to an address; the reply is the same whether or not the address has an account",
+  failure: Schema.Union([SignInThrottled, SignInUnavailable]),
+  input: Schema.Struct({ email: EmailSchema }),
+  output: Schema.Struct({
+    expiresInMinutes: Schema.Int,
+    sent: Schema.Literal(true),
+  }),
+});
+
+export const accountStatusContract = defineContract("accountStatus", {
+  annotations: { idempotent: true, readOnly: true },
+  description: "Report whether the caller is signed in, and as which email",
+  failure: Schema.Never,
+  input: Schema.Struct({}),
+  output: AccountStatusSchema,
+});
+
+export const completeSignInContract = defineContract("completeSignIn", {
+  annotations: { openWorld: true },
+  description:
+    "Finish signing in with the token from an emailed link and return the session cookies to set",
+  failure: Schema.Union([
+    SignInLinkInvalid,
+    SignInThrottled,
+    SignInUnavailable,
+  ]),
+  input: Schema.Struct({
+    token: Schema.NonEmptyString.check(Schema.isMaxLength(256)),
+  }),
+  output: SessionCookiesSchema,
+});
+
+export const signOutContract = defineContract("signOut", {
+  annotations: { destructive: true, idempotent: true },
+  description: "End the caller's session and return the cookies that clear it",
+  failure: SignInUnavailable,
+  input: Schema.Struct({}),
+  output: SessionCookiesSchema,
+});
+
+export const accountContracts = [
+  requestSignInLinkContract,
+  accountStatusContract,
+] as const;
 
 export const coachingContracts = [
   requestPlanContract,

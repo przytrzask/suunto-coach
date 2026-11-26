@@ -15,6 +15,7 @@ const services = Layer.mergeAll(
   ConfigProvider.layer(
     ConfigProvider.fromUnknown({
       ANTHROPIC_API_KEY: "provider-coverage-key",
+      SIGN_IN_SENDER: "Suunto Coach <login@mail.coach.test>",
       SUUNTO_TOKEN_KEY: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
     })
   ),

@@ -1,5 +1,6 @@
 import { toRpc } from "@rat-stack/capability/rpc";
 import type {
+  Caller,
   Coach,
   CoachChatConfig,
   SuuntoConnectionFailed,
@@ -9,26 +10,44 @@ import type {
   TrainingHistory,
 } from "@rat-stack/core";
 import {
+  accountCapabilities,
   coachingCapabilities,
+  completeSignIn,
   completeSuuntoConnection,
   connectSuunto,
+  CurrentAccount,
   CurrentAthlete,
   disconnectSuunto,
+  SignIn,
+  SignInCaller,
+  signOut,
 } from "@rat-stack/core";
 import {
-  AthleteIdSchema,
+  completeSignInContract,
   completeSuuntoConnectionContract,
+  SIGN_IN_VERIFY_PATH,
+  SIGN_OUT_PATH,
 } from "@rat-stack/core/contracts";
-import type { AthleteId } from "@rat-stack/core/contracts";
-import { Context, Effect, Inspectable, Layer, Option, Schema } from "effect";
+import type {
+  Account,
+  AthleteId,
+  SessionCookies,
+} from "@rat-stack/core/contracts";
+import {
+  Context,
+  Effect,
+  Inspectable,
+  Layer,
+  Option,
+  Redacted,
+  Schema,
+} from "effect";
 import type * as LanguageModel from "effect/ai/LanguageModel";
 import * as Digest from "effect/crypto/Digest";
-import * as SecureRandom from "effect/crypto/SecureRandom";
+import type * as SecureRandom from "effect/crypto/SecureRandom";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import { RpcSerialization, RpcServer } from "effect/rpc";
-
-export const ATHLETE_COOKIE = "sc_athlete";
 
 export const CONNECT_PATH = "/suunto/connect";
 
@@ -36,33 +55,11 @@ export const CALLBACK_PATH = "/suunto/callback";
 
 export const DISCONNECT_PATH = "/suunto/disconnect";
 
-const ATHLETE_COOKIE_DAYS = 400;
+export const ACCOUNT_RPC_PATH = "/rpc/account";
 
 export const rpcProjection = toRpc(coachingCapabilities);
 
-const AthleteCookieSchema = Schema.String.check(Schema.isUUID(4)).pipe(
-  Schema.decodeTo(AthleteIdSchema)
-);
-
-const resolveAthlete = Effect.gen(function* resolveAthlete() {
-  const request = yield* HttpServerRequest.HttpServerRequest;
-
-  const existing = Schema.decodeUnknownOption(AthleteCookieSchema)(
-    request.cookies[ATHLETE_COOKIE]
-  );
-
-  if (Option.isSome(existing)) {
-    return { athlete: existing.value, minted: false };
-  }
-
-  const fresh = yield* (yield* SecureRandom.SecureRandom).uuidV4();
-
-  const athlete = yield* Schema.decodeEffect(AthleteIdSchema)(fresh).pipe(
-    Effect.orDie
-  );
-
-  return { athlete, minted: true };
-});
+export const accountProjection = toRpc(accountCapabilities);
 
 const ATHLETE_REFERENCE_CHARACTERS = 12;
 
@@ -71,26 +68,64 @@ const athleteReference = (athlete: AthleteId) =>
     digest.digestHex(Digest.sha256, new TextEncoder().encode(athlete))
   ).pipe(Effect.map((hex) => hex.slice(0, ATHLETE_REFERENCE_CHARACTERS)));
 
-const isLocalHost = (url: URL) =>
-  url.hostname === "localhost" ||
-  url.hostname === "127.0.0.1" ||
-  url.hostname.endsWith(".localhost");
+const resolveAccount = (caller: Caller) =>
+  SignIn.use((signIn) => signIn.session(caller)).pipe(
+    Effect.catchTag("SignInUnavailable", (unavailable) =>
+      Effect.logError(
+        "Session lookup failed; treating the request as signed out"
+      ).pipe(
+        Effect.annotateLogs({
+          cause: Inspectable.toStringUnknown(unavailable.cause),
+        }),
+        Effect.as(Option.none())
+      )
+    )
+  );
 
-const remember = (
-  response: HttpServerResponse.HttpServerResponse,
-  athlete: AthleteId,
-  minted: boolean,
-  secure: boolean
-) =>
-  minted
-    ? HttpServerResponse.setCookieUnsafe(response, ATHLETE_COOKIE, athlete, {
-        httpOnly: true,
-        maxAge: `${ATHLETE_COOKIE_DAYS} days`,
-        path: "/",
-        sameSite: "lax",
-        secure,
-      })
-    : response;
+const redirectWithCookies = (location: string, cookies: SessionCookies) => {
+  const headers = new Headers({ "cache-control": "no-store", location });
+
+  for (const cookie of cookies.cookies) {
+    headers.append("set-cookie", Redacted.value(cookie));
+  }
+
+  return HttpServerResponse.fromWeb(
+    new Response(null, { headers, status: 302 })
+  );
+};
+
+const signInHomeWith = (outcome: string) =>
+  HttpServerResponse.redirect(`/?signin=${encodeURIComponent(outcome)}`, {
+    headers: { "cache-control": "no-store" },
+  });
+
+const signInFailed =
+  (outcome: string) => (failure: { readonly _tag: string }) =>
+    Effect.logWarning("Sign-in did not finish").pipe(
+      Effect.annotateLogs({ failure: failure._tag }),
+      Effect.as(signInHomeWith(outcome))
+    );
+
+const verify = (query: URLSearchParams) =>
+  Schema.decodeUnknownEffect(completeSignInContract.input)({
+    token: query.get("token") ?? undefined,
+  }).pipe(
+    Effect.flatMap(completeSignIn.handler),
+    Effect.map((cookies) => redirectWithCookies("/?signin=signed-in", cookies)),
+    Effect.tap(() => Effect.logInfo("Signed in")),
+    Effect.catchTags({
+      SchemaError: signInFailed("expired"),
+      SignInLinkInvalid: signInFailed("expired"),
+      SignInThrottled: signInFailed("throttled"),
+      SignInUnavailable: signInFailed("unavailable"),
+    })
+  );
+
+const signOutRoute = signOut.handler({}).pipe(
+  Effect.map((cookies) => redirectWithCookies("/?signin=signed-out", cookies)),
+  Effect.tap(() => Effect.logInfo("Signed out")),
+  Effect.catchTag("SignInUnavailable", signInFailed("unavailable"))
+);
 
 const homeWith = (outcome: string) =>
   HttpServerResponse.redirect(`/?suunto=${encodeURIComponent(outcome)}`, {
@@ -168,11 +203,14 @@ export type BackendServices =
   | PlanRuns
   | PlanStore
   | SecureRandom.SecureRandom
+  | SignIn
   | SuuntoLink
   | TrainingHistory;
 
-const rpcHandler = (
-  services: Context.Context<BackendServices | CurrentAthlete>
+type RequestServices = BackendServices | CurrentAccount | SignInCaller;
+
+const coachingHandler = (
+  services: Context.Context<RequestServices | CurrentAthlete>
 ) =>
   RpcServer.toHttpEffect(rpcProjection.group).pipe(
     Effect.provide(
@@ -184,17 +222,44 @@ const rpcHandler = (
     Effect.scoped
   );
 
-const route = (
+const accountHandler = (services: Context.Context<RequestServices>) =>
+  RpcServer.toHttpEffect(accountProjection.group).pipe(
+    Effect.provide(
+      Layer.mergeAll(accountProjection.layer, RpcSerialization.layerJson).pipe(
+        Layer.provide(Layer.succeedContext(services))
+      )
+    ),
+    Effect.flatten,
+    Effect.scoped
+  );
+
+const signedOutRpc = Effect.succeed(
+  HttpServerResponse.text("Sign in first, then try again.", {
+    headers: { "cache-control": "no-store" },
+    status: 401,
+  })
+);
+
+const isCoachingRpc = (url: URL) =>
+  url.pathname === "/rpc" || url.pathname.startsWith("/rpc/");
+
+const isSuuntoRoute = (url: URL) => url.pathname.startsWith("/suunto/");
+
+const notFound = Effect.succeed(
+  HttpServerResponse.text("Not found", { status: 404 })
+);
+
+const signedInRoute = (
   request: HttpServerRequest.HttpServerRequest,
   url: URL,
-  services: Context.Context<BackendServices | CurrentAthlete>
+  services: Context.Context<RequestServices | CurrentAthlete>
 ): Effect.Effect<
   HttpServerResponse.HttpServerResponse,
   never,
   CurrentAthlete | HttpServerRequest.HttpServerRequest | SuuntoLink
 > => {
-  if (url.pathname === "/rpc" || url.pathname.startsWith("/rpc/")) {
-    return rpcHandler(services);
+  if (isCoachingRpc(url)) {
+    return coachingHandler(services);
   }
 
   if (url.pathname === CONNECT_PATH && request.method === "GET") {
@@ -209,7 +274,57 @@ const route = (
     return disconnect;
   }
 
-  return Effect.succeed(HttpServerResponse.text("Not found", { status: 404 }));
+  return notFound;
+};
+
+const route = (
+  request: HttpServerRequest.HttpServerRequest,
+  url: URL,
+  services: Context.Context<RequestServices>,
+  account: Option.Option<Account>
+): Effect.Effect<
+  HttpServerResponse.HttpServerResponse,
+  never,
+  RequestServices | HttpServerRequest.HttpServerRequest
+> => {
+  if (
+    url.pathname === ACCOUNT_RPC_PATH ||
+    url.pathname === `${ACCOUNT_RPC_PATH}/`
+  ) {
+    return accountHandler(services);
+  }
+
+  if (url.pathname === SIGN_IN_VERIFY_PATH && request.method === "GET") {
+    return verify(url.searchParams);
+  }
+
+  if (url.pathname === SIGN_OUT_PATH && request.method === "POST") {
+    return signOutRoute;
+  }
+
+  if (Option.isNone(account)) {
+    if (isCoachingRpc(url)) {
+      return signedOutRpc;
+    }
+
+    return isSuuntoRoute(url)
+      ? Effect.succeed(
+          HttpServerResponse.redirect("/", {
+            headers: { "cache-control": "no-store" },
+          })
+        )
+      : notFound;
+  }
+
+  const withAthlete = Context.add(
+    services,
+    CurrentAthlete,
+    account.value.athlete
+  );
+
+  return signedInRoute(request, url, withAthlete).pipe(
+    Effect.provide(withAthlete)
+  );
 };
 
 export const handleBackend = (services: Context.Context<BackendServices>) =>
@@ -223,18 +338,28 @@ export const handleBackend = (services: Context.Context<BackendServices>) =>
           () => new URL(request.url, "http://unknown.invalid")
         );
 
-    const { athlete, minted } = yield* resolveAthlete.pipe(
+    const caller: Caller = {
+      headers: new Headers({ ...request.headers }),
+      origin: url.origin,
+    };
+
+    const account = yield* resolveAccount(caller).pipe(
       Effect.provide(services)
     );
 
-    const withAthlete = Context.add(services, CurrentAthlete, athlete);
-
-    const athleteRef = yield* athleteReference(athlete).pipe(
-      Effect.provide(services)
+    const requestServices = services.pipe(
+      Context.add(SignInCaller, caller),
+      Context.add(CurrentAccount, account)
     );
 
-    const response = yield* route(request, url, withAthlete).pipe(
-      Effect.provide(withAthlete),
+    const athleteRef = Option.isSome(account)
+      ? yield* athleteReference(account.value.athlete).pipe(
+          Effect.provide(services)
+        )
+      : "none";
+
+    return yield* route(request, url, requestServices, account).pipe(
+      Effect.provide(requestServices),
       Effect.catchCause((cause) =>
         Effect.logError("Backend request crashed", cause).pipe(
           Effect.as(
@@ -250,12 +375,5 @@ export const handleBackend = (services: Context.Context<BackendServices>) =>
         method: request.method,
         path: url.pathname,
       })
-    );
-
-    return remember(
-      response,
-      athlete,
-      minted,
-      url.protocol === "https:" || !isLocalHost(url)
     );
   });

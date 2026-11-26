@@ -7,7 +7,7 @@ import {
   PlanViolationSchema,
 } from "@rat-stack/core/contracts";
 
-import type { SuuntoNotice } from "../../client/coach/model.js";
+import type { SignInNotice, SuuntoNotice } from "../../client/coach/model.js";
 
 export const suuntoNoticeText: Record<SuuntoNotice, string> = {
   connected: "Suunto is connected.",
@@ -19,6 +19,33 @@ export const suuntoNoticeText: Record<SuuntoNotice, string> = {
     "Suunto refused the connection. Try again; if it repeats, tell us the time it happened.",
   unavailable: "Suunto could not be reached. Try again in a few minutes.",
 };
+
+export const signInNoticeText: Record<SignInNotice, string> = {
+  expired:
+    "That sign-in link has expired or was already used. Ask for a new one.",
+  "signed-in": "You're signed in.",
+  "signed-out": "You're signed out.",
+  throttled:
+    "Too many sign-in attempts. Wait a minute, then ask for a new link.",
+  unavailable: "Sign-in is unavailable right now. Try again in a moment.",
+};
+
+export const accountCopy = {
+  checking: "Checking your sign-in…",
+  differentEmail: "Use a different email",
+  emailLabel: "Email",
+  emailPlaceholder: "you@example.com",
+  linkSentText: (email: string, minutes: number) =>
+    `We sent a sign-in link to ${email}. It works once, for ${minutes} minutes, on any device.`,
+  linkSentTitle: "Check your inbox",
+  send: "Email me a sign-in link",
+  sending: "Sending…",
+  signInText: "We email you a link. No password.",
+  signInTitle: "Sign in",
+  signOut: "Sign out",
+  signedInAs: "Signed in as",
+  unreachable: "The coach server is unreachable. Reload the page to retry.",
+} as const;
 
 export const dayNames = [
   "Mon",

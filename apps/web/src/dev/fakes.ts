@@ -1,5 +1,5 @@
 import { NodeServices } from "@effect/platform-node";
-import { TrainingHistory } from "@rat-stack/core";
+import { SuuntoLink, TrainingHistory } from "@rat-stack/core";
 import type { TrainingHistoryData } from "@rat-stack/core/contracts";
 import { TrainingHistorySchema } from "@rat-stack/core/contracts";
 import {
@@ -115,6 +115,27 @@ export const devTrainingHistoryLayer = Layer.effect(
               ),
             }),
         }),
+    });
+  })
+);
+
+export const devSuuntoLinkLayer = Layer.effect(
+  SuuntoLink,
+  Effect.gen(function* makeDevSuuntoLink() {
+    const { connected } = yield* DevSuunto;
+
+    return SuuntoLink.of({
+      begin: (_athlete, callbackUrl) =>
+        Effect.sync(() => {
+          const callback = new URL(callbackUrl);
+
+          callback.searchParams.set("code", "development");
+          callback.searchParams.set("state", "development");
+
+          return callback.toString();
+        }),
+      complete: () => Ref.set(connected, true),
+      disconnect: () => Ref.set(connected, false),
     });
   })
 );

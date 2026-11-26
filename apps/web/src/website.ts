@@ -7,7 +7,7 @@ export class Website extends Cloudflare.Website.Foldkit<Website>()(
   Effect.succeed({
     assets: {
       htmlHandling: "drop-trailing-slash",
-      runWorkerFirst: ["/rpc", "/rpc/*", "/suunto/*"],
+      runWorkerFirst: ["/rpc", "/rpc/*", "/suunto/*", "/auth/*"],
     },
     env: { BACKEND: RpcBackend },
     observability: {

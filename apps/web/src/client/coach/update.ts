@@ -1,24 +1,37 @@
 import { Dialog } from "@foldkit/ui";
-import type { PlanRecord } from "@rat-stack/core/contracts";
-import { PlanStatusSchema } from "@rat-stack/core/contracts";
+import type { AccountStatus, PlanRecord } from "@rat-stack/core/contracts";
+import {
+  AccountStatusSchema,
+  PlanStatusSchema,
+} from "@rat-stack/core/contracts";
 import { Option } from "effect";
 import { Update } from "foldkit";
 import type { ApplicationInit } from "foldkit/runtime";
 
+import type { AccountClient } from "./account-client.js";
 import type { ChatMessage } from "./chat/message.js";
 import { OutMessage as ChatOutMessage } from "./chat/message.js";
 import type { ChatModel } from "./chat/model.js";
 import * as Chat from "./chat/update.js";
 import type { CoachClient } from "./coach-client.js";
-import { LoadPlans, LoadStatus, PollPlan, RequestPlan } from "./command.js";
+import {
+  LoadAccount,
+  LoadPlans,
+  LoadStatus,
+  PollPlan,
+  RequestPlan,
+  RequestSignInLink,
+} from "./command.js";
 import { Message } from "./message.js";
 import type { CoachMessage } from "./message.js";
 import type { CoachModel, CoachPageFlags } from "./model.js";
-import { Connection, initialModel } from "./model.js";
+import { Account, Connection, initialModel, signedOut } from "./model.js";
 
-type Return = Update.Return<CoachModel, CoachMessage, CoachClient>;
+export type CoachResources = AccountClient | CoachClient;
 
-type CoachStep = Update.Step<CoachModel, CoachMessage, CoachClient>;
+type Return = Update.Return<CoachModel, CoachMessage, CoachResources>;
+
+type CoachStep = Update.Step<CoachModel, CoachMessage, CoachResources>;
 
 const foldDisconnectDialogOutMessage = Dialog.OutMessage.match<
   Update.Step<CoachModel, CoachMessage>
@@ -98,11 +111,39 @@ const followPlan = (record: PlanRecord, select: boolean): CoachStep =>
     chatStep((chat) => Chat.planChanged(chat, record)),
   ]);
 
+const loadedAccount = (model: CoachModel, status: AccountStatus): Return => {
+  if (AccountStatusSchema.guards.SignedOut(status)) {
+    return { model: { ...model, account: signedOut() } };
+  }
+
+  if (Account.guards.SignedIn(model.account)) {
+    return { model };
+  }
+
+  return {
+    commands: [LoadStatus(), LoadPlans()],
+    model: { ...model, account: Account.SignedIn({ email: status.email }) },
+  };
+};
+
+const whenSignedOut = (
+  model: CoachModel,
+  change: (account: typeof Account.SignedOut.Type) => Return
+): Return =>
+  Account.guards.SignedOut(model.account) ? change(model.account) : { model };
+
 export const update = (model: CoachModel, message: CoachMessage): Return =>
   Message.match<Return>(message, {
     ClickedDisconnect: () => openDisconnectDialog(model),
     ClickedPlan: ({ planId }) => ({
       model: { ...model, selected: Option.some(planId) },
+    }),
+    ClickedUseDifferentEmail: () =>
+      Account.guards.LinkSent(model.account)
+        ? { model: { ...model, account: signedOut(model.account.email) } }
+        : { model },
+    FailedAccount: () => ({
+      model: { ...model, connection: Connection.Unreachable() },
     }),
     FailedPlans: () => ({ model }),
     FailedPoll: ({ planId }) => ({
@@ -110,11 +151,13 @@ export const update = (model: CoachModel, message: CoachMessage): Return =>
       model,
     }),
     FailedStatus: () => ({
+      commands: [LoadAccount()],
       model: { ...model, connection: Connection.Unreachable() },
     }),
     GotChatMessage: ({ message: chatMessage }) => foldChat(model, chatMessage),
     GotDisconnectDialogMessage: ({ message: dialogMessage }) =>
       foldDisconnectDialog(model, dialogMessage),
+    LoadedAccount: ({ status }) => loadedAccount(model, status),
     LoadedPlans: ({ plans }) => ({
       commands: plans.flatMap(pollWhilePending),
       model: {
@@ -133,9 +176,54 @@ export const update = (model: CoachModel, message: CoachMessage): Return =>
           })
         : { model: { ...model, connection: Connection.Disconnected() } },
     PolledPlan: ({ record }) => followPlan(record, false)(model),
+    RefusedLink: ({ message: refusal }) =>
+      whenSignedOut(model, (account) => ({
+        model: {
+          ...model,
+          account: Account.SignedOut({
+            ...account,
+            refusal: Option.some(refusal),
+            sending: false,
+          }),
+        },
+      })),
     RefusedPlan: ({ message: refusal }) =>
       chatStep((chat) => Chat.planRefused(chat, refusal))(model),
     RequestedPlan: ({ record }) => followPlan(record, true)(model),
+    SentLink: ({ email, expiresInMinutes }) => ({
+      model: {
+        ...model,
+        account: Account.LinkSent({ email, expiresInMinutes }),
+        signInNotice: Option.none(),
+      },
+    }),
+    SubmittedEmail: () =>
+      whenSignedOut(model, (account) =>
+        account.sending
+          ? { model }
+          : {
+              commands: [RequestSignInLink({ email: account.email })],
+              model: {
+                ...model,
+                account: Account.SignedOut({
+                  ...account,
+                  refusal: Option.none(),
+                  sending: true,
+                }),
+              },
+            }
+      ),
+    TypedEmail: ({ email }) =>
+      whenSignedOut(model, (account) => ({
+        model: {
+          ...model,
+          account: Account.SignedOut({
+            ...account,
+            email,
+            refusal: Option.none(),
+          }),
+        },
+      })),
   });
 
 export const init: ApplicationInit<CoachModel, CoachMessage, CoachPageFlags> = (
@@ -148,8 +236,8 @@ export const browserInit: ApplicationInit<
   CoachModel,
   CoachMessage,
   CoachPageFlags,
-  CoachClient
+  CoachResources
 > = (flags) => ({
-  commands: [LoadStatus(), LoadPlans()],
+  commands: [LoadAccount()],
   model: initialModel(flags),
 });

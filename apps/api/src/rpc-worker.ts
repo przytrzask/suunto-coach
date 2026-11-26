@@ -1,5 +1,12 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import {
+  Auth,
+  SignInConfig,
+  cloudflareEmailThrottleLayer,
+  cloudflareMailerLayer,
+  signInLayer,
+} from "@rat-stack/auth";
+import {
   AnthropicCoachConfig,
   anthropicChatModelLayer,
   anthropicCoachLayer,
@@ -40,8 +47,17 @@ const coachLayer = Layer.mergeAll(
   anthropicChatModelLayer
 ).pipe(Layer.provide(AnthropicCoachConfig.layer));
 
+const authLayer = signInLayer.pipe(
+  Layer.provide(Auth.layer()),
+  Layer.provide(
+    Layer.mergeAll(cloudflareMailerLayer, cloudflareEmailThrottleLayer)
+  ),
+  Layer.provide(SignInConfig.layer)
+);
+
 const backendLayer = Layer.mergeAll(
   suuntoLayer,
+  authLayer,
   queuePlanRunsLayer,
   coachLayer,
   CoachChatConfig.layer,

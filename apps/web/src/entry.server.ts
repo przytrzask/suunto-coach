@@ -5,7 +5,11 @@ import {
   renderToString,
 } from "foldkit/experimental/server";
 
-import { CoachFlags, SuuntoNoticeSchema } from "./client/coach/model.js";
+import {
+  CoachFlags,
+  SignInNoticeSchema,
+  SuuntoNoticeSchema,
+} from "./client/coach/model.js";
 import { init } from "./client/coach/update.js";
 import { view } from "./features/coach/view.js";
 import { WebsiteBindings } from "./server/website-bindings.js";
@@ -16,7 +20,7 @@ export const prerenderPaths: readonly string[] = [];
 
 export const SUUNTO_CONNECT_PATH = "/suunto/connect";
 
-const backendPrefixes = ["/rpc", "/suunto/"];
+const backendPrefixes = ["/rpc", "/suunto/", "/auth/"];
 
 const isBackendPath = (pathname: string) =>
   backendPrefixes.some(
@@ -53,6 +57,9 @@ export const renderCoachPage = Effect.fn("coach.renderPage")(
       {
         flags: {
           connectUrl: SUUNTO_CONNECT_PATH,
+          signInNotice: Schema.decodeUnknownOption(SignInNoticeSchema)(
+            searchParams.get("signin")
+          ),
           suuntoNotice: Schema.decodeUnknownOption(SuuntoNoticeSchema)(
             searchParams.get("suunto")
           ),

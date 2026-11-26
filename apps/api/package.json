@@ -8,6 +8,11 @@
       "types": "./src/rpc-worker.ts",
       "import": "./src/rpc-worker.ts",
       "default": "./src/rpc-worker.ts"
+    },
+    "./backend": {
+      "types": "./src/backend.ts",
+      "import": "./src/backend.ts",
+      "default": "./src/backend.ts"
     }
   },
   "scripts": {
@@ -19,6 +24,7 @@
   },
   "dependencies": {
     "@alchemy.run/cloudflare": "2.0.0-beta.85",
+    "@rat-stack/auth": "workspace:*",
     "@rat-stack/capability": "workspace:*",
     "@rat-stack/coach-anthropic": "workspace:*",
     "@rat-stack/core": "workspace:*",

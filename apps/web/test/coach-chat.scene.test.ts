@@ -18,6 +18,7 @@ import {
   given,
   role,
   scene,
+  selector,
   submit,
   text,
   type,
@@ -31,17 +32,25 @@ import { ChatEntry } from "../src/client/coach/chat/model.js";
 import { PollPlan, RequestPlan } from "../src/client/coach/command.js";
 import { Message } from "../src/client/coach/message.js";
 import type { CoachModel } from "../src/client/coach/model.js";
-import { Connection, initialModel } from "../src/client/coach/model.js";
+import {
+  Account,
+  Connection,
+  initialModel,
+} from "../src/client/coach/model.js";
 import { update } from "../src/client/coach/update.js";
 import { view } from "../src/features/coach/view.js";
 
 const { Pending, Ready } = PlanStatusSchema.cases;
 
-const fresh = initialModel({
-  connectUrl: "/suunto/connect",
-  suuntoNotice: Option.none(),
-  today: "2026-11-23",
-});
+const fresh: CoachModel = {
+  ...initialModel({
+    connectUrl: "/suunto/connect",
+    signInNotice: Option.none(),
+    suuntoNotice: Option.none(),
+    today: "2026-11-23",
+  }),
+  account: Account.SignedIn({ email: "runner@example.com" }),
+};
 
 const withEntries = (entries: ChatModel["entries"]): CoachModel => ({
   ...fresh,
@@ -197,7 +206,7 @@ describe("coach chat", () => {
       { update, view },
       given(withEntries([coach(distanceQuestion)])),
       type(role("textbox", { name: "Message the coach" }), "Full distance"),
-      submit(role("form")),
+      submit(selector("form:not([action])")),
       expect(text("Full distance")).toExist(),
       Command.resolve(SendTurn, failedTurn("limit")),
       expect(role("alert")).toContainText("message limit"),
@@ -232,7 +241,7 @@ describe("coach chat", () => {
         role("textbox", { name: "Message the coach" }),
         "Frankfurt, 5 July 2027"
       ),
-      submit(role("form")),
+      submit(selector("form:not([action])")),
       Command.resolve(SendTurn({ input }), failedTurn("unavailable")),
       expect(role("alert")).toContainText("I couldn't answer that."),
       click(role("button", { name: "Try again" })),

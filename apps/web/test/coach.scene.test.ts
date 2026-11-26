@@ -22,7 +22,11 @@ import {
 import { describe, test } from "vitest";
 
 import type { CoachModel } from "../src/client/coach/model.js";
-import { Connection, initialModel } from "../src/client/coach/model.js";
+import {
+  Account,
+  Connection,
+  initialModel,
+} from "../src/client/coach/model.js";
 import { update } from "../src/client/coach/update.js";
 import { view } from "../src/features/coach/view.js";
 
@@ -31,9 +35,11 @@ const { Failed, Pending } = PlanStatusSchema.cases;
 const connected: CoachModel = {
   ...initialModel({
     connectUrl: "/suunto/connect",
+    signInNotice: Option.none(),
     suuntoNotice: Option.none(),
     today: "2026-11-09",
   }),
+  account: Account.SignedIn({ email: "runner@example.com" }),
   connection: Connection.Connected(),
 };
 
