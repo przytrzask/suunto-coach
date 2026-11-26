@@ -354,4 +354,5 @@ The plan list label becomes `goal.title`. `copy.ts` gains text for `PhasesDontCo
 ## Scope
 
 - In: everything in the PRD, staging deploy, the eval script.
+- Out: moving to Effect UI (`@effect/ui`), Foldkit 0.x's successor. As of 2026-11-26 it is a public preview, not on npm (pkg.pr.new snapshots only), has no upgrade guide yet (Effect-TS/ui#259), and has no `DatePicker` (Effect-TS/ui#255), which the chat uses. Foldkit 0.x keeps getting critical fixes until the guide ships. The chat child module (`client/coach/chat/`, with an `OutMessage`) maps to an Effect UI child component with `events`, so it moves with the rest of the page.
 - Out: production stage, saved chats, sign-in, Garmin, plan adjustment, rate limiting beyond the per-chat limit.

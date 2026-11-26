@@ -356,5 +356,7 @@ Read these before Phase 4.
 
 ## Open Questions
 
+- Effect UI migration stays out of this work; revisit when Effect-TS/ui#259 (upgrade guide) and #255 (date components) close.
+
 - Settled in Phase 2: `generateObject` with a toolkit fails on a tool step ("No text content"), so tool steps use `generateText` and the closing step uses `generateObject` without tools. The closing step always answers, so the step cap ends the tool loop instead of failing the turn. `generateObject` decodes with the full `CoachReplySchema` (the Anthropic codec stays authoritative for constraints JSON Schema cannot express), so no separate goal-card re-decode is needed.
 - `skills/ship/references/project.md` describes rat-stack's `deploy:plan`/`deploy:prod`, but this repo exposes `infra:plan`/`infra:deploy`. Phase 6 uses `infra:*`, as `AGENTS.md` says.
