@@ -284,7 +284,7 @@ This phase is owner work plus one deploy. Nothing in it blocks Phases 1 to 4.
 ```text
 owner (outside the repo)
   1. Workers Paid on the Cloudflare account
-  2. shask.mi DNS → Cloudflare (re-create any Vercel records), or buy a domain in Cloudflare Registrar
+  2. trzasq.me DNS → Cloudflare: nameservers move from home.pl; copy the Google Workspace MX and verification records first
 apps/infra / packages/auth
   3. Cloudflare.Email.SendingSubdomain({ zoneId, name: "mail.<domain>" })  ← both from config, no literals
   4. .env.local: SIGN_IN_SENDER="Suunto Coach <login@mail.<domain>>", zone id

@@ -27,6 +27,12 @@ export {
   SIGN_IN_EMAIL_LIMIT_NAMESPACE,
 } from "./cloudflare-email-throttle.js";
 
-export { SignInMailConfig } from "./sign-in-mail-config.js";
+export {
+  SignInMailConfig,
+  senderAddress,
+  sendsFrom,
+} from "./sign-in-mail-config.js";
+
+export { SignInSenderOutsideDomain } from "./sign-in-sender-outside-domain.js";
 
 export { SignInSenderMissing } from "./sign-in-sender-missing.js";

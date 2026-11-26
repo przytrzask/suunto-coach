@@ -119,7 +119,7 @@ A sending domain is still required: `workers.dev` belongs to Cloudflare, so it c
 
 ### 3a. The sending domain is settled before deploy, not before the build
 
-Build with the dev `Mailer`, which logs the link; local dev and tests need no domain. Before the first deploy that sends real links, a domain must be on Cloudflare DNS. Candidate: `shask.mi`, whose DNS may sit with Vercel today; moving its nameservers to Cloudflare keeps any Vercel site working through DNS records. Buying a new domain through Cloudflare Registrar is the fallback. The outline must make the domain an explicit pre-deploy step, and the Alchemy `SendingSubdomain` must read the domain from config, not a literal.
+Build with the dev `Mailer`, which logs the link; local dev and tests need no domain. Before the first deploy that sends real links, a domain must be on Cloudflare DNS. Chosen domain: `trzasq.me`. Its nameservers are at home.pl, and its MX records point at Google, so mail for the domain runs through Google Workspace. Moving the nameservers to Cloudflare must re-create every existing record first, MX and Google verification included, or that mail stops. Buying a new domain through Cloudflare Registrar is the fallback. The outline must make the domain an explicit pre-deploy step, and the Alchemy `SendingSubdomain` must read the domain from config, not a literal.
 
 ### 4. Two limits throttle link requests: per IP and per email
 
