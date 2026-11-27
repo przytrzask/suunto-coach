@@ -106,6 +106,9 @@ export const open = (model: ChatModel): ChatStepReturn =>
     ? send(model, { transcript: [] })
     : { model };
 
+export const restart = (model: ChatModel): ChatStepReturn =>
+  open(init(model.today));
+
 export const planChanged = (
   model: ChatModel,
   record: PlanRecord
@@ -198,7 +201,7 @@ export const update = (model: ChatModel, message: ChatMessage): ChatReturn =>
             outMessage: OutMessage.ConfirmedGoal({ goal }),
           }
         : { model },
-    ClickedNewChat: () => open(init(model.today)),
+    ClickedNewChat: () => restart(model),
     ClickedRetry: () =>
       Turn.match(model.turn, {
         Failed: ({ retry }) => send(model, retry),

@@ -1,5 +1,9 @@
 import { Dialog } from "@foldkit/ui";
-import type { AccountStatus, PlanRecord } from "@rat-stack/core/contracts";
+import type {
+  AccountStatus,
+  PlanId,
+  PlanRecord,
+} from "@rat-stack/core/contracts";
 import {
   AccountStatusSchema,
   PlanStatusSchema,
@@ -12,6 +16,7 @@ import type { AccountClient } from "./account-client.js";
 import type { ChatMessage } from "./chat/message.js";
 import { OutMessage as ChatOutMessage } from "./chat/message.js";
 import type { ChatModel } from "./chat/model.js";
+import { Turn } from "./chat/model.js";
 import * as Chat from "./chat/update.js";
 import type { CoachClient } from "./coach-client.js";
 import {
@@ -25,13 +30,19 @@ import {
 import { Message } from "./message.js";
 import type { CoachMessage } from "./message.js";
 import type { CoachModel, CoachPageFlags } from "./model.js";
-import { Account, Connection, initialModel, signedOut } from "./model.js";
+import { Account, Connection, Pane, initialModel, signedOut } from "./model.js";
 
 export type CoachResources = AccountClient | CoachClient;
 
 type Return = Update.Return<CoachModel, CoachMessage, CoachResources>;
 
 type CoachStep = Update.Step<CoachModel, CoachMessage, CoachResources>;
+
+const showPlan = (model: CoachModel, planId: PlanId): CoachModel => ({
+  ...model,
+  drawerOpen: false,
+  pane: Pane.Plan({ planId }),
+});
 
 const foldDisconnectDialogOutMessage = Dialog.OutMessage.match<
   Update.Step<CoachModel, CoachMessage>
@@ -77,7 +88,7 @@ const foldChat = Update.foldChild({
       (model) => ({ commands: [RequestPlan({ goal })], model }),
     SelectedPlan:
       ({ planId }) =>
-      (model) => ({ model: { ...model, selected: Option.some(planId) } }),
+      (model) => ({ model: showPlan(model, planId) }),
   }),
   update: Chat.update,
 });
@@ -98,15 +109,11 @@ const pollWhilePending = (record: PlanRecord) =>
     ? [PollPlan({ planId: record.id })]
     : [];
 
-const followPlan = (record: PlanRecord, select: boolean): CoachStep =>
+const followPlan = (record: PlanRecord): CoachStep =>
   Update.combine([
     (model: CoachModel): Return => ({
       commands: pollWhilePending(record),
-      model: {
-        ...model,
-        plans: upsert(model.plans, record),
-        selected: select ? Option.some(record.id) : model.selected,
-      },
+      model: { ...model, plans: upsert(model.plans, record) },
     }),
     chatStep((chat) => Chat.planChanged(chat, record)),
   ]);
@@ -134,14 +141,24 @@ const whenSignedOut = (
 
 export const update = (model: CoachModel, message: CoachMessage): Return =>
   Message.match<Return>(message, {
-    ClickedDisconnect: () => openDisconnectDialog(model),
-    ClickedPlan: ({ planId }) => ({
-      model: { ...model, selected: Option.some(planId) },
+    ClickedChat: () => ({
+      model: { ...model, drawerOpen: false, pane: Pane.Chat() },
     }),
+    ClickedDisconnect: () => openDisconnectDialog(model),
+    ClickedNewChat: () =>
+      Turn.guards.Thinking(model.chat.turn)
+        ? { model }
+        : chatStep(Chat.restart)({
+            ...model,
+            drawerOpen: false,
+            pane: Pane.Chat(),
+          }),
+    ClickedPlan: ({ planId }) => ({ model: showPlan(model, planId) }),
     ClickedUseDifferentEmail: () =>
       Account.guards.LinkSent(model.account)
         ? { model: { ...model, account: signedOut(model.account.email) } }
         : { model },
+    ClosedDrawer: () => ({ model: { ...model, drawerOpen: false } }),
     FailedAccount: () => ({
       model: { ...model, connection: Connection.Unreachable() },
     }),
@@ -160,13 +177,7 @@ export const update = (model: CoachModel, message: CoachMessage): Return =>
     LoadedAccount: ({ status }) => loadedAccount(model, status),
     LoadedPlans: ({ plans }) => ({
       commands: plans.flatMap(pollWhilePending),
-      model: {
-        ...model,
-        plans,
-        selected: Option.orElse(model.selected, () =>
-          Option.fromNullishOr(plans[0]?.id)
-        ),
-      },
+      model: { ...model, plans },
     }),
     LoadedStatus: ({ connected }) =>
       connected
@@ -175,7 +186,7 @@ export const update = (model: CoachModel, message: CoachMessage): Return =>
             connection: Connection.Connected(),
           })
         : { model: { ...model, connection: Connection.Disconnected() } },
-    PolledPlan: ({ record }) => followPlan(record, false)(model),
+    PolledPlan: ({ record }) => followPlan(record)(model),
     RefusedLink: ({ message: refusal }) =>
       whenSignedOut(model, (account) => ({
         model: {
@@ -189,7 +200,7 @@ export const update = (model: CoachModel, message: CoachMessage): Return =>
       })),
     RefusedPlan: ({ message: refusal }) =>
       chatStep((chat) => Chat.planRefused(chat, refusal))(model),
-    RequestedPlan: ({ record }) => followPlan(record, true)(model),
+    RequestedPlan: ({ record }) => followPlan(record)(model),
     SentLink: ({ email, expiresInMinutes }) => ({
       model: {
         ...model,
@@ -213,6 +224,9 @@ export const update = (model: CoachModel, message: CoachMessage): Return =>
               },
             }
       ),
+    ToggledDrawer: () => ({
+      model: { ...model, drawerOpen: !model.drawerOpen },
+    }),
     TypedEmail: ({ email }) =>
       whenSignedOut(model, (account) => ({
         model: {

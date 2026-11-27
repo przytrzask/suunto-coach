@@ -15,7 +15,9 @@ import {
   Command,
   click,
   expect,
+  expectIgnored,
   given,
+  keydown,
   role,
   scene,
   selector,
@@ -197,7 +199,9 @@ describe("coach chat", () => {
         text("Drafting your plan from your Suunto history…")
       ).not.toExist(),
       expect(text("Weeks 1–26 · aerobic volume · 8–10 h")).toExist(),
-      expect(role("button", { name: "View plan" })).toExist()
+      click(role("button", { name: "View plan" })),
+      expect(text("Build the engine first.")).toExist(),
+      expect(role("textbox", { name: "Message the coach" })).not.toExist()
     );
   });
 
@@ -246,6 +250,30 @@ describe("coach chat", () => {
       expect(role("alert")).toContainText("I couldn't answer that."),
       click(role("button", { name: "Try again" })),
       Command.expectHas(SendTurn({ input })),
+      Command.resolve(SendTurn, gotTurn({ kind: "answer", text: "Got it." }))
+    );
+  });
+
+  test("sends on Enter and keeps Shift+Enter for a new line", () => {
+    const composer = role("textbox", { name: "Message the coach" });
+    const message = "Frankfurt\n5 July 2027";
+
+    scene(
+      { update, view },
+      given(withEntries([coach(distanceQuestion)])),
+      type(composer, message),
+      keydown(composer, "Enter", { shiftKey: true }),
+      expectIgnored(),
+      Command.expectNone(),
+      keydown(composer, "Enter"),
+      Command.expectHas(
+        SendTurn({
+          input: {
+            message,
+            transcript: [{ from: "coach", reply: distanceQuestion }],
+          },
+        })
+      ),
       Command.resolve(SendTurn, gotTurn({ kind: "answer", text: "Got it." }))
     );
   });

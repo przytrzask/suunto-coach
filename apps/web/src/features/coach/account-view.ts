@@ -81,18 +81,12 @@ export const signedInRow = (email: string, h: HtmlBuilder<CoachMessage>) =>
   h.div(
     [h.Class(styles.accountRow)],
     [
-      h.span(
-        [],
-        [
-          `${accountCopy.signedInAs} `,
-          h.span([h.Class(styles.accountEmail)], [email]),
-        ]
-      ),
+      h.span([h.Class(styles.accountEmail), h.Title(email)], [email]),
       h.form(
         [h.Method("post"), h.Action(SIGN_OUT_URL)],
         [
           h.button(
-            [h.Type("submit"), h.Class(styles.button.secondary)],
+            [h.Type("submit"), h.Class(styles.linkButton)],
             [accountCopy.signOut]
           ),
         ]

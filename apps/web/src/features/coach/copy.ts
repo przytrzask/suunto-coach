@@ -43,7 +43,6 @@ export const accountCopy = {
   signInText: "We email you a link. No password.",
   signInTitle: "Sign in",
   signOut: "Sign out",
-  signedInAs: "Signed in as",
   unreachable: "The coach server is unreachable. Reload the page to retry.",
 } as const;
 
@@ -103,8 +102,28 @@ export const chatCopy = {
   },
   limit:
     "This chat reached its message limit. Start a new chat, or create a plan from the last goal card.",
-  note: "The coach only suggests. Every plan passes the safety rules before it is saved.",
+  note: "Enter to send · Shift+Enter for a new line · Every plan passes the safety rules before it is saved.",
   planDrafting: "Drafting your plan from your Suunto history…",
   planReady: "Your plan is ready.",
+  send: "Send",
   thinking: "The coach is thinking…",
+} as const;
+
+export const moodLabel = {
+  drafting: "Drafting your plan…",
+  failed: "Something went wrong",
+  idle: "Ready",
+  ready: "Your plan is ready",
+  thinking: "Thinking…",
+} as const;
+
+export const sidebarCopy = {
+  chat: "Coach chat",
+  coach: "Coach",
+  label: "Coach and plans",
+  newChat: "New chat",
+  noPlans: "No plans yet.",
+  openPlans: "Open plans",
+  plans: "Your plans",
+  suuntoConnected: "Suunto connected",
 } as const;

@@ -38,14 +38,88 @@ export const button = {
 
 export const refusal = "text-sm text-destructive";
 
-export const planList = "grid list-none gap-2 p-0";
+export const planList = "m-0 grid list-none gap-1 p-0";
 
-const planButtonBase = `w-full cursor-pointer rounded-lg border bg-card px-4 py-3 text-left text-sm text-card-foreground shadow-xs transition-colors hover:bg-accent ${focusRing}`;
+export const shell =
+  "relative grid h-dvh font-sans text-foreground antialiased md:grid-cols-[18rem_1fr]";
 
-export const planButton = {
-  idle: `${planButtonBase} border-border`,
-  selected: `${planButtonBase} border-ring`,
+const sidebarBase =
+  "fixed inset-y-0 left-0 z-30 flex w-72 flex-col border-r bg-sidebar transition-transform md:static md:z-auto md:translate-x-0";
+
+export const sidebar = `${sidebarBase} -translate-x-full`;
+
+export const sidebarOpen = `${sidebarBase} translate-x-0 shadow-lg`;
+
+export const drawerBackdrop = "fixed inset-0 z-20 bg-black/30 md:hidden";
+
+export const sidebarTop = "flex justify-end gap-2 p-3";
+
+export const iconButton = `inline-flex size-9 cursor-pointer items-center justify-center rounded-full border bg-background text-lg shadow-xs transition-colors hover:bg-accent disabled:pointer-events-none disabled:opacity-50 ${focusRing}`;
+
+export const coachBlock = "grid justify-items-center gap-1.5 pb-4";
+
+export const coachName = "text-sm font-medium";
+
+export const coachMood = "text-xs text-muted-foreground";
+
+const mascotBase =
+  "relative inline-grid shrink-0 place-items-center overflow-hidden rounded-full bg-muted";
+
+export const mascot = {
+  large: `${mascotBase} size-18 text-3xl max-md:hidden`,
+  small: `${mascotBase} size-8 text-base`,
 };
+
+export const mascotFallback = "leading-none select-none";
+
+export const thinkingRow = "flex items-center gap-2.5";
+
+export const sidebarNav =
+  "flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-2";
+
+export const sidebarHeading =
+  "mt-4 mb-1 px-2.5 text-xs font-normal text-muted-foreground";
+
+export const sidebarEmpty = "px-2.5 text-sm text-muted-foreground";
+
+const planItemBase = `grid w-full cursor-pointer gap-0.5 rounded-lg border border-transparent px-2.5 py-2 text-left transition-colors hover:bg-accent ${focusRing}`;
+
+export const planItem = {
+  idle: planItemBase,
+  selected: `${planItemBase} bg-accent`,
+};
+
+export const planItemTitle = "truncate text-sm font-medium";
+
+export const planItemMeta = "truncate text-xs text-muted-foreground";
+
+export const statusPill = "rounded-full bg-muted px-1.5 text-[0.6875rem]";
+
+export const sidebarFooter = "grid gap-2 border-t p-3";
+
+export const sidebarSuunto = `${banner.ok} my-0 flex items-center justify-between gap-2 px-3 py-2`;
+
+export const linkButton = `cursor-pointer rounded-sm text-xs underline underline-offset-4 ${focusRing}`;
+
+export const mainPane = "flex min-h-0 min-w-0 flex-col";
+
+export const topbar = "flex items-center justify-center gap-2 px-4 py-2.5";
+
+export const menuButton = `${iconButton} absolute left-3 md:hidden`;
+
+export const topbarTitle =
+  "max-w-[60%] truncate rounded-full border bg-background px-3 py-1 text-sm";
+
+export const notices = "mx-auto w-full max-w-3xl px-6 empty:hidden";
+
+export const thread =
+  "mx-auto w-full max-w-3xl flex-1 overflow-y-auto px-6 pb-6";
+
+export const planPane = "grid gap-1 pt-4";
+
+export const planTitle = "text-2xl font-semibold tracking-tight";
+
+export const planMeta = "text-sm text-muted-foreground";
 
 export const rationale = "my-4 text-muted-foreground";
 
@@ -100,7 +174,7 @@ export const who = "text-xs text-muted-foreground";
 
 export const bubble = {
   athlete:
-    "rounded-lg bg-primary px-3.5 py-2.5 text-[0.9375rem] leading-normal text-primary-foreground",
+    "whitespace-pre-wrap rounded-lg bg-primary px-3.5 py-2.5 text-[0.9375rem] leading-normal text-primary-foreground",
   coach:
     "rounded-lg bg-muted px-3.5 py-2.5 text-[0.9375rem] leading-normal text-foreground",
 };
@@ -132,10 +206,21 @@ export const summary =
 
 export const status = "text-sm text-muted-foreground";
 
-export const composer =
-  "sticky bottom-0 flex gap-2 border-t bg-background py-3";
+export const chatPane = "flex min-h-0 flex-1 flex-col";
 
-export const note = "text-xs text-muted-foreground";
+export const composerDock =
+  "mx-auto grid w-full max-w-3xl gap-1.5 px-6 pt-2 pb-4";
+
+export const composer =
+  "flex items-end gap-2 rounded-3xl border bg-background py-2 pr-2 pl-4 shadow-xs transition-[color,box-shadow] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50";
+
+export const composerInput =
+  "max-h-48 min-h-6 flex-1 resize-none overflow-y-auto bg-transparent py-1.5 text-base outline-none [field-sizing:content] placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50";
+
+export const sendButton =
+  "inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-primary text-primary-foreground transition-colors hover:bg-primary/90 disabled:pointer-events-none disabled:opacity-50 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50";
+
+export const note = "text-center text-xs text-muted-foreground";
 
 export const connectCard =
   "my-6 grid justify-items-center gap-3 rounded-lg border p-6 text-center shadow-xs";
@@ -145,9 +230,9 @@ export const connectTitle = "text-lg font-semibold";
 export const connectText = "text-sm text-muted-foreground";
 
 export const accountRow =
-  "-mt-3 mb-4 flex items-center justify-between gap-3 text-sm text-muted-foreground";
+  "flex items-center justify-between gap-2 text-sm text-muted-foreground";
 
-export const accountEmail = "font-medium text-foreground";
+export const accountEmail = "min-w-0 truncate font-medium text-foreground";
 
 export const signInCard = "my-6 grid gap-3 rounded-lg border p-6 shadow-xs";
 
