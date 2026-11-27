@@ -15,14 +15,18 @@ import {
   Account,
   Connection,
   DISCONNECT_URL,
+  Pane,
 } from "../../client/coach/model.js";
-import {
-  signedInRow,
-  signInNoticeView,
-  signedOutView,
-} from "./account-view.js";
+import { signInNoticeView, signedOutView } from "./account-view.js";
 import { chatView } from "./chat-view.js";
-import { chatCopy, dayNames, failureText, suuntoNoticeText } from "./copy.js";
+import {
+  chatCopy,
+  dayNames,
+  failureText,
+  sidebarCopy,
+  suuntoNoticeText,
+} from "./copy.js";
+import { sidebarView, statusLabel } from "./sidebar-view.js";
 import * as styles from "./styles.js";
 
 const connectionView = (model: CoachModel, h: HtmlBuilder<CoachMessage>) =>
@@ -160,13 +164,6 @@ const noticeView = (model: CoachModel, h: HtmlBuilder<CoachMessage>) =>
     }
   );
 
-const statusLabel = (plan: PlanRecord) =>
-  PlanStatusSchema.match(plan.status, {
-    Failed: () => "Failed",
-    Pending: () => "Drafting",
-    Ready: () => "Ready",
-  });
-
 const weekView = (h: HtmlBuilder<CoachMessage>, week: PlanWeek) =>
   h.section(
     [h.Class(styles.week)],
@@ -246,78 +243,122 @@ const planView = (record: PlanRecord, h: HtmlBuilder<CoachMessage>) =>
       ),
   });
 
-const plansView = (model: CoachModel, h: HtmlBuilder<CoachMessage>) => {
-  const selected = Array.findFirst(model.plans, (plan) =>
-    Option.contains(model.selected, plan.id)
-  );
+const shownPlan = (model: CoachModel) =>
+  Pane.guards.Plan(model.pane)
+    ? Array.findFirst(model.plans, (plan) =>
+        Pane.guards.Plan(model.pane) ? plan.id === model.pane.planId : false
+      )
+    : Option.none();
 
-  return h.section(
-    [],
+const planPaneView = (record: PlanRecord, h: HtmlBuilder<CoachMessage>) =>
+  h.article(
+    [h.Class(styles.planPane)],
     [
-      h.h2([h.Class(styles.subheading)], ["Your plans"]),
-      model.plans.length === 0
-        ? h.p([], ["No plans yet."])
-        : h.ul(
-            [h.Class(styles.planList)],
-            model.plans.map((plan) =>
-              h.keyed("li")(
-                plan.id,
-                [],
-                [
-                  h.button(
-                    [
-                      h.Type("button"),
-                      h.Class(
-                        Option.contains(model.selected, plan.id)
-                          ? styles.planButton.selected
-                          : styles.planButton.idle
-                      ),
-                      h.OnClick(Message.ClickedPlan({ planId: plan.id })),
-                    ],
-                    [
-                      `${plan.goal.title} · ${plan.goal.weeks} weeks from ${plan.goal.startsOn} · ${statusLabel(plan)}`,
-                    ]
-                  ),
-                ]
-              )
-            )
-          ),
-      Option.match(selected, {
-        onNone: () => h.empty,
-        onSome: (record) => planView(record, h),
-      }),
+      h.h1([h.Class(styles.planTitle)], [record.goal.title]),
+      h.p(
+        [h.Class(styles.planMeta)],
+        [
+          `${record.goal.weeks} weeks from ${record.goal.startsOn} · ${statusLabel(record)}`,
+        ]
+      ),
+      planView(record, h),
     ]
   );
-};
+
+const chatPaneView = (model: CoachModel, h: HtmlBuilder<CoachMessage>) =>
+  Connection.guards.Connected(model.connection)
+    ? h.submodel({
+        model: model.chat,
+        slotId: "coach-chat",
+        toParentMessage: (message) => Message.GotChatMessage({ message }),
+        view: chatView,
+      })
+    : h.div([h.Class(styles.thread)], [connectionView(model, h)]);
+
+const mainPaneView = (model: CoachModel, h: HtmlBuilder<CoachMessage>) =>
+  Option.match(shownPlan(model), {
+    onNone: () => chatPaneView(model, h),
+    onSome: (record) =>
+      h.div([h.Class(styles.thread)], [planPaneView(record, h)]),
+  });
+
+const topbarView = (model: CoachModel, h: HtmlBuilder<CoachMessage>) =>
+  h.div(
+    [h.Class(styles.topbar)],
+    [
+      h.button(
+        [
+          h.Type("button"),
+          h.Class(styles.menuButton),
+          h.AriaLabel(sidebarCopy.openPlans),
+          h.AriaExpanded(model.drawerOpen),
+          h.AriaControls("coach-sidebar"),
+          h.OnClick(Message.ToggledDrawer()),
+        ],
+        ["☰"]
+      ),
+      h.span(
+        [h.Class(styles.topbarTitle)],
+        [
+          Option.match(shownPlan(model), {
+            onNone: () => sidebarCopy.chat,
+            onSome: (record) => record.goal.title,
+          }),
+        ]
+      ),
+    ]
+  );
+
+const shellView = (
+  model: CoachModel,
+  email: string,
+  h: HtmlBuilder<CoachMessage>
+) =>
+  h.div(
+    [
+      h.Class(styles.shell),
+      h.OnKeyDownPreventDefault((key) =>
+        key === "Escape" && model.drawerOpen
+          ? Option.some(Message.ClosedDrawer())
+          : Option.none()
+      ),
+    ],
+    [
+      sidebarView(model, email, h),
+      model.drawerOpen
+        ? h.div([
+            h.Class(styles.drawerBackdrop),
+            h.OnClick(Message.ClosedDrawer()),
+          ])
+        : h.empty,
+      h.main(
+        [h.Class(styles.mainPane)],
+        [
+          topbarView(model, h),
+          h.div(
+            [h.Class(styles.notices)],
+            [signInNoticeView(model, h), noticeView(model, h)]
+          ),
+          mainPaneView(model, h),
+        ]
+      ),
+      disconnectDialogView(model, h),
+    ]
+  );
 
 export const view = (
   model: CoachModel,
   h: HtmlBuilder<CoachMessage>
 ): Document => ({
-  body: h.main(
-    [h.Class(styles.page)],
-    [
-      h.h1([h.Class(styles.heading)], ["Suunto Coach"]),
-      ...(Account.guards.SignedIn(model.account)
-        ? [
-            signedInRow(model.account.email, h),
-            signInNoticeView(model, h),
-            noticeView(model, h),
-            connectionView(model, h),
-            Connection.guards.Connected(model.connection)
-              ? h.submodel({
-                  model: model.chat,
-                  slotId: "coach-chat",
-                  toParentMessage: (message) =>
-                    Message.GotChatMessage({ message }),
-                  view: chatView,
-                })
-              : h.empty,
-            plansView(model, h),
-            disconnectDialogView(model, h),
-          ]
-        : [signInNoticeView(model, h), signedOutView(model, h)]),
-    ]
-  ),
+  body: Account.guards.SignedIn(model.account)
+    ? shellView(model, model.account.email, h)
+    : h.main(
+        [h.Class(styles.page)],
+        [
+          h.h1([h.Class(styles.heading)], ["Suunto Coach"]),
+          signInNoticeView(model, h),
+          signedOutView(model, h),
+        ]
+      ),
   title: "Suunto Coach",
 });

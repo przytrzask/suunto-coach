@@ -20,6 +20,7 @@
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
   --ring: #ff1493;
+  --sidebar: oklch(0.985 0 0);
   --success: var(--color-emerald-50);
   --success-foreground: var(--color-emerald-900);
   --warning: var(--color-amber-50);
@@ -49,6 +50,7 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
   --color-success: var(--success);
   --color-success-foreground: var(--success-foreground);
   --color-warning: var(--warning);

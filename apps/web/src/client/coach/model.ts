@@ -46,6 +46,11 @@ export const Connection = defineTaggedUnion({
   Unreachable: {},
 });
 
+export const Pane = defineTaggedUnion({
+  Chat: {},
+  Plan: { planId: PlanIdSchema },
+});
+
 export const Account = defineTaggedUnion({
   Checking: {},
   LinkSent: { email: Schema.String, expiresInMinutes: Schema.Int },
@@ -74,8 +79,9 @@ export const Model = Schema.Struct({
   connectUrl: Schema.String,
   connection: Connection,
   disconnectDialog: Dialog.Model,
+  drawerOpen: Schema.Boolean,
+  pane: Pane,
   plans: Schema.Array(PlanRecordSchema),
-  selected: Schema.Option(PlanIdSchema),
   signInNotice: Schema.Option(SignInNoticeSchema),
   suuntoNotice: Schema.Option(SuuntoNoticeSchema),
 });
@@ -88,8 +94,9 @@ export const initialModel = (flags: CoachPageFlags): CoachModel => ({
   connectUrl: flags.connectUrl,
   connection: Connection.Checking(),
   disconnectDialog: Dialog.init({ id: DISCONNECT_DIALOG_ID }),
+  drawerOpen: false,
+  pane: Pane.Chat(),
   plans: [],
-  selected: Option.none(),
   signInNotice: flags.signInNotice,
   suuntoNotice: flags.suuntoNotice,
 });

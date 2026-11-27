@@ -11,7 +11,9 @@ test("connects Suunto, then disconnects after confirming", async ({
   await signIn(app, screen, "suunto@example.com");
   await app.open("/suunto/connect");
 
-  await expect(screen.getByText("Suunto connected.")).toBeVisible();
+  await expect(
+    screen.getByText("Suunto connected", { exact: true })
+  ).toBeVisible();
   await expect(screen.getByText("Suunto is connected.")).toBeHidden();
   await expect(
     screen.getByRole("textbox", { name: "Message the coach" })

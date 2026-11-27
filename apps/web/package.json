@@ -25,6 +25,7 @@
     "@rat-stack/api": "workspace:*",
     "@rat-stack/capability": "workspace:*",
     "@rat-stack/core": "workspace:*",
+    "@rive-app/canvas-lite": "2.55.1",
     "alchemy": "2.0.0-beta.85",
     "effect": "4.1.2",
     "foldkit": "0.170.0"

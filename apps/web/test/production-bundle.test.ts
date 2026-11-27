@@ -36,4 +36,17 @@ describe("production bundle", () => {
       }
     }
   });
+
+  it("serves the Rive runtime and mascot from our own origin", () => {
+    const assets = globSync("client/assets/*", { cwd: dist });
+
+    expect(
+      assets.some((file) => file.endsWith(".wasm")),
+      "No Rive WASM in dist/client/assets. Fix: import `@rive-app/canvas-lite/rive.wasm?url` in `src/client/coach/mascot-element.ts` and pass it to `RuntimeLoader.setWasmUrl`."
+    ).toBe(true);
+    expect(
+      assets.some((file) => file.endsWith(".riv")),
+      "No mascot .riv in dist/client/assets. Fix: publish `apps/web/rive/coach-mascot` and copy it to `src/assets/coach-mascot.riv`."
+    ).toBe(true);
+  });
 });

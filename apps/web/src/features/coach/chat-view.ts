@@ -25,6 +25,7 @@ import {
 } from "../../client/coach/chat/model.js";
 import { calendarView, chevronDown } from "./calendar.js";
 import { chatCopy, dayNames, failureText } from "./copy.js";
+import { mascotView } from "./mascot.js";
 import * as styles from "./styles.js";
 
 const longDate = (isoDate: string) =>
@@ -411,51 +412,87 @@ const turnView = (h: HtmlBuilder<ChatMessageType>, chat: ChatModel) =>
         ]
       ),
     Thinking: () =>
-      h.p(
-        [h.Class(styles.status), h.Role("status"), h.AriaLive("polite")],
-        [chatCopy.thinking]
+      h.div(
+        [h.Class(styles.thinkingRow)],
+        [
+          mascotView(h, "thinking", "small"),
+          h.p(
+            [h.Class(styles.status), h.Role("status"), h.AriaLive("polite")],
+            [chatCopy.thinking]
+          ),
+        ]
       ),
   });
+
+const arrowUp = () =>
+  ih.svg(
+    [
+      ih.AriaHidden(true),
+      ih.Class("size-4"),
+      ih.Xmlns("http://www.w3.org/2000/svg"),
+      ih.Fill("none"),
+      ih.Stroke("currentColor"),
+      ih.StrokeWidth("2.5"),
+      ih.StrokeLinecap("round"),
+      ih.StrokeLinejoin("round"),
+      ih.ViewBox("0 0 24 24"),
+    ],
+    [ih.path([ih.D("M12 19V5M5 12l7-7 7 7")])]
+  );
 
 const composerView = (h: HtmlBuilder<ChatMessageType>, chat: ChatModel) =>
   h.form(
     [h.Class(styles.composer), h.OnSubmit(ChatMessage.SubmittedDraft())],
     [
-      h.input([
+      h.textarea([
         h.Id(COMPOSER_ID),
-        h.Class(styles.control),
+        h.Rows(1),
+        h.Class(styles.composerInput),
         h.AriaLabel(chatCopy.composerLabel),
         h.Placeholder(chatCopy.composerPlaceholder),
         h.Value(chat.draft),
         h.Disabled(!Turn.guards.Idle(chat.turn)),
         h.OnInput((value) => ChatMessage.ChangedDraft({ value })),
+        h.OnKeyDownPreventDefault((key, modifiers) =>
+          key === "Enter" && !modifiers.shiftKey
+            ? Option.some(ChatMessage.SubmittedDraft())
+            : Option.none()
+        ),
       ]),
       h.button(
         [
           h.Type("submit"),
-          h.Class(styles.button.primary),
+          h.Class(styles.sendButton),
+          h.AriaLabel(chatCopy.send),
           h.Disabled(!Turn.guards.Idle(chat.turn)),
         ],
-        ["Send"]
+        [arrowUp()]
       ),
     ]
   );
 
 export const chatView = defineView<ChatModel, ChatMessageType>((chat, h) =>
   h.section(
-    [h.AriaLabel("Coach chat")],
+    [h.Class(styles.chatPane), h.AriaLabel("Coach chat")],
     [
       h.div(
-        [h.Class(styles.chat)],
+        [h.Class(styles.thread)],
         [
-          ...chat.entries.map((entry, index) =>
-            entryView(h, chat, entry, index)
+          h.div(
+            [h.Class(styles.chat)],
+            [
+              ...chat.entries.map((entry, index) =>
+                entryView(h, chat, entry, index)
+              ),
+              turnView(h, chat),
+            ]
           ),
-          turnView(h, chat),
         ]
       ),
-      composerView(h, chat),
-      h.p([h.Class(styles.note)], [chatCopy.note]),
+      h.div(
+        [h.Class(styles.composerDock)],
+        [composerView(h, chat), h.p([h.Class(styles.note)], [chatCopy.note])]
+      ),
     ]
   )
 );
