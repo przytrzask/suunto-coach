@@ -8,6 +8,7 @@ import type {
   PlanStore,
   SuuntoLink,
   TrainingHistory,
+  WorkoutFiles,
 } from "@rat-stack/core";
 import {
   accountCapabilities,
@@ -18,6 +19,7 @@ import {
   CurrentAccount,
   CurrentAthlete,
   disconnectSuunto,
+  exportPlan,
   SessionCookieJar,
   SignIn,
   SignInCaller,
@@ -26,8 +28,12 @@ import {
 import {
   completeSignInContract,
   completeSuuntoConnectionContract,
+  exportPlanContract,
+  PLAN_ARCHIVE_TYPE,
+  PLANS_PATH,
   SIGN_IN_VERIFY_PATH,
   SIGN_OUT_PATH,
+  WORKOUT_FILE_TYPE,
 } from "@rat-stack/core/contracts";
 import type {
   Account,
@@ -216,6 +222,90 @@ const disconnect = disconnectSuunto.handler({}).pipe(
   )
 );
 
+const PLAN_DOWNLOAD_ROUTE = /^\/plans\/(?<planId>[^/]+)\/download$/u;
+
+const SESSION_FILE_ROUTE =
+  /^\/plans\/(?<planId>[^/]+)\/sessions\/(?<sessionId>[^/]+)\.fit$/u;
+
+const contentDisposition = (fileName: string) =>
+  `attachment; filename="${fileName.replaceAll(/["\\]/gu, "_")}"; filename*=UTF-8''${encodeURIComponent(fileName)}`;
+
+const plainText = (text: string, status: number) =>
+  HttpServerResponse.text(text, {
+    headers: { "cache-control": "no-store" },
+    status,
+  });
+
+const noSuchFile = Effect.succeed(
+  plainText("No such plan or session for this account.", 404)
+);
+
+const planFileRequest = (pathname: string) => {
+  const session = SESSION_FILE_ROUTE.exec(pathname)?.groups;
+
+  if (session !== undefined) {
+    return Option.some({
+      contentType: WORKOUT_FILE_TYPE,
+      input: { planId: session.planId, sessionId: session.sessionId },
+    });
+  }
+
+  const plan = PLAN_DOWNLOAD_ROUTE.exec(pathname)?.groups;
+
+  return plan === undefined
+    ? Option.none()
+    : Option.some({
+        contentType: PLAN_ARCHIVE_TYPE,
+        input: { planId: plan.planId },
+      });
+};
+
+const decodedSegment = (segment: string | undefined) =>
+  segment === undefined
+    ? undefined
+    : Option.getOrUndefined(Option.liftThrowable(decodeURIComponent)(segment));
+
+const downloadPlanFile = (request: {
+  readonly contentType: string;
+  readonly input: Readonly<Record<string, string | undefined>>;
+}) =>
+  Schema.decodeUnknownEffect(exportPlanContract.input)(
+    Object.fromEntries(
+      Object.entries(request.input).map(([key, value]) => [
+        key,
+        decodedSegment(value),
+      ])
+    )
+  ).pipe(
+    Effect.flatMap(exportPlan.handler),
+    Effect.map((file) =>
+      HttpServerResponse.uint8Array(file.bytes, {
+        contentType: request.contentType,
+        headers: {
+          "cache-control": "private, no-store",
+          "content-disposition": contentDisposition(file.fileName),
+        },
+      })
+    ),
+    Effect.tap(() => Effect.logInfo("Plan file downloaded")),
+    Effect.catchTags({
+      PlanNotReady: (notReady) =>
+        Effect.succeed(plainText(notReady.message, 409)),
+      PlanStoreUnavailable: (unavailable) =>
+        Effect.logError("Plan file could not be read").pipe(
+          Effect.annotateLogs({
+            cause: Inspectable.toStringUnknown(unavailable.cause),
+          }),
+          Effect.as(plainText(unavailable.message, 503))
+        ),
+      SchemaError: () => noSuchFile,
+      UnknownPlan: () => noSuchFile,
+      UnknownSession: () => noSuchFile,
+    })
+  );
+
+const isPlanFileRoute = (url: URL) => url.pathname.startsWith(`${PLANS_PATH}/`);
+
 export type BackendServices =
   | Coach
   | CoachChatConfig
@@ -226,7 +316,8 @@ export type BackendServices =
   | SecureRandom.SecureRandom
   | SignIn
   | SuuntoLink
-  | TrainingHistory;
+  | TrainingHistory
+  | WorkoutFiles;
 
 type RequestServices = BackendServices | CurrentAccount | SignInCaller;
 
@@ -277,10 +368,21 @@ const signedInRoute = (
 ): Effect.Effect<
   HttpServerResponse.HttpServerResponse,
   never,
-  CurrentAthlete | HttpServerRequest.HttpServerRequest | SuuntoLink
+  | CurrentAthlete
+  | HttpServerRequest.HttpServerRequest
+  | PlanStore
+  | SuuntoLink
+  | WorkoutFiles
 > => {
   if (isCoachingRpc(url)) {
     return coachingHandler(services);
+  }
+
+  if (isPlanFileRoute(url) && request.method === "GET") {
+    return Option.match(planFileRequest(url.pathname), {
+      onNone: () => noSuchFile,
+      onSome: downloadPlanFile,
+    });
   }
 
   if (url.pathname === CONNECT_PATH && request.method === "GET") {
@@ -328,7 +430,7 @@ const route = (
       return signedOutRpc;
     }
 
-    return isSuuntoRoute(url)
+    return isSuuntoRoute(url) || isPlanFileRoute(url)
       ? Effect.succeed(
           HttpServerResponse.redirect("/", {
             headers: { "cache-control": "no-store" },

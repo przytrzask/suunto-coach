@@ -11,6 +11,7 @@ import {
   Coach,
   CoachChatConfig,
   PlanRuns,
+  PlanStore,
   memoryPlanStoreLayer,
 } from "@rat-stack/core";
 import {
@@ -18,7 +19,15 @@ import {
   AccountStatusSchema,
   coachingContracts,
   EmailSchema,
+  planDownloadPath,
+  SessionIdSchema,
+  sessionFilePath,
+  StepLengthSchema,
+  StepSchema as PlanStepSchema,
+  StepTargetSchema,
 } from "@rat-stack/core/contracts";
+import type { IdentifiedDraft, TrainingGoal } from "@rat-stack/core/contracts";
+import { workoutFilesLayer } from "@rat-stack/fit";
 import {
   SuuntoConfig,
   memorySuuntoVaultLayer,
@@ -93,7 +102,8 @@ const planAdapters = Layer.mergeAll(
     Coach,
     Coach.of({ draft: () => Effect.die("backend tests never draft a plan") })
   ),
-  Layer.succeed(PlanRuns, PlanRuns.of({ start: () => Effect.void }))
+  Layer.succeed(PlanRuns, PlanRuns.of({ start: () => Effect.void })),
+  workoutFilesLayer
 );
 
 const authAdapters = signInLayer.pipe(
@@ -173,6 +183,7 @@ const harness = Effect.gen(function* makeHarness() {
   );
 
   const mailer = Context.get(context, RecordingMailer);
+  const plans = Context.get(context, PlanStore);
   const ip = yield* Ref.make(0);
 
   const nextIp = Ref.updateAndGet(ip, (count) => count + 1).pipe(
@@ -271,6 +282,7 @@ const harness = Effect.gen(function* makeHarness() {
     fake,
     lastLink,
     newJar,
+    plans,
     send,
     signIn,
   };
@@ -515,5 +527,129 @@ describe("backend /rpc", () => {
       expect(reply).toStrictEqual({ kind: "answer", text: COACH_TEXT });
       expect(refusal._tag).toBe("SuuntoNotConnected");
     }).pipe(Effect.scoped)
+  );
+});
+
+const GOAL: TrainingGoal = {
+  daysPerWeek: 3,
+  notes: "",
+  sports: ["run"],
+  startsOn: "2027-01-04",
+  title: "Spring 10K, base",
+  weeks: 4,
+};
+
+const SESSION_ID = Schema.decodeSync(SessionIdSchema)(
+  "3f1b5c9e-8d2a-4c47-9b1e-2a6f0c7d4e18"
+);
+
+const DRAFT: IdentifiedDraft = {
+  phases: [
+    {
+      focus: "Aerobic base",
+      fromWeek: 1,
+      name: "Base",
+      toWeek: 4,
+      weeklyMinutes: { high: 200, low: 120 },
+    },
+  ],
+  rationale: "Build easy volume first.",
+  weeks: [
+    {
+      focus: "Easy running",
+      sessions: [
+        {
+          day: 2,
+          description: "Relaxed effort.",
+          durationMinutes: 40,
+          id: SESSION_ID,
+          kind: "tempo",
+          sport: "run",
+          steps: [
+            PlanStepSchema.make({
+              intent: "work",
+              length: StepLengthSchema.cases.Time.make({ seconds: 2400 }),
+              name: "Tempo",
+              target: StepTargetSchema.cases.HeartRate.make({
+                high: 0.88,
+                low: 0.82,
+              }),
+            }),
+          ],
+          title: "Tempo 40",
+        },
+      ],
+      week: 1,
+    },
+  ],
+};
+
+describe("backend plan downloads", () => {
+  it.effect(
+    "serves a plan's FIT files only to its athlete, and only once the plan is ready",
+    () =>
+      Effect.gen(function* downloads() {
+        const app = yield* harness;
+        const runner = yield* app.newJar;
+        const swimmer = yield* app.newJar;
+        const stranger = yield* app.newJar;
+
+        yield* app.signIn(runner, EMAILS[0]);
+        yield* app.connect(runner);
+        yield* app.signIn(swimmer, EMAILS[1]);
+
+        const record = yield* (yield* app.coachingAs(runner)).requestPlan(GOAL);
+        const pending = yield* app.send(runner, planDownloadPath(record.id));
+
+        yield* app.plans.complete(record.id, DRAFT);
+
+        const archive = yield* app.send(runner, planDownloadPath(record.id));
+
+        const workout = yield* app.send(
+          runner,
+          sessionFilePath(record.id, SESSION_ID)
+        );
+
+        const otherAthlete = yield* app.send(
+          swimmer,
+          planDownloadPath(record.id)
+        );
+
+        const signedOut = yield* app.send(
+          stranger,
+          planDownloadPath(record.id)
+        );
+
+        const unknownSession = yield* app.send(
+          runner,
+          sessionFilePath(record.id, "0b0f2c1e-3a4d-4e5f-8a9b-0c1d2e3f4a5b")
+        );
+
+        const notAnId = yield* app.send(runner, "/plans/not-a-plan/download");
+
+        const fit = new Uint8Array(
+          yield* Effect.promise(() => workout.arrayBuffer())
+        );
+
+        expect(pending.status).toBe(409);
+        expect(archive.status).toBe(200);
+        expect(archive.headers.get("content-type")).toBe("application/zip");
+        expect(archive.headers.get("content-disposition")).toContain(
+          'filename="Spring 10K base.zip"'
+        );
+        expect(workout.status).toBe(200);
+        expect(workout.headers.get("content-type")).toBe(
+          "application/vnd.ant.fit"
+        );
+        expect(workout.headers.get("content-disposition")).toContain(
+          'filename="2027-01-05 Tempo 40.fit"'
+        );
+        expect(new TextDecoder().decode(fit.subarray(8, 12))).toBe(".FIT");
+        expect(otherAthlete.status).toBe(404);
+        expect(signedOut.status).toBe(302);
+        expect(signedOut.headers.get("location")).toBe("/");
+        expect(unknownSession.status).toBe(404);
+        expect(notAnId.status).toBe(404);
+      }).pipe(Effect.scoped)
   );
 });

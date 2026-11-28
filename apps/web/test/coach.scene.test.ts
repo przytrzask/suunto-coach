@@ -235,6 +235,7 @@ describe("coach page", () => {
       expect(role("textbox", { name: "Message the coach" })).toExist(),
       click(role("button", { name: /Half marathon/u })),
       expect(text("Start with easy volume.")).toExist(),
+      expect(role("link", { name: "Download plan (.zip)" })).not.toExist(),
       expect(role("textbox", { name: "Message the coach" })).not.toExist(),
       Command.resolve(
         ReadPlan({ planId: ready.id }),
@@ -248,6 +249,18 @@ describe("coach page", () => {
         role("img", { name: "Intensity profile of 3×10 min sweet spot" })
       ).toExist(),
       expect(text("Warm up, 3 sweet spot blocks, cool down")).toExist(),
+      expect(role("link", { name: "Download plan (.zip)" })).toHaveAttr(
+        "href",
+        `/plans/${ready.id}/download`
+      ),
+      expect(
+        role("link", {
+          name: "Download 3×10 min sweet spot on 2026-11-10 as a FIT workout",
+        })
+      ).toHaveAttr(
+        "href",
+        `/plans/${ready.id}/sessions/7c9e6679-7425-40de-944b-e07fc1f90ae7.fit`
+      ),
       click(role("button", { name: "Coach chat" })),
       expect(role("textbox", { name: "Message the coach" })).toExist(),
       expect(text("Start with easy volume.")).not.toExist()

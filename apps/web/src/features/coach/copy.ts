@@ -133,3 +133,12 @@ export const sidebarCopy = {
   plans: "Your plans",
   suuntoConnected: "Suunto connected",
 } as const;
+
+export const downloadCopy = {
+  plan: "Download plan (.zip)",
+  planNote:
+    "Every session detailed so far, one FIT workout each, named with its date.",
+  session: ".fit",
+  sessionLabel: (title: string, date: string) =>
+    `Download ${title} on ${date} as a FIT workout`,
+};

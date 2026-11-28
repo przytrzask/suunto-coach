@@ -20,7 +20,7 @@ export const prerenderPaths: readonly string[] = [];
 
 export const SUUNTO_CONNECT_PATH = "/suunto/connect";
 
-const backendPrefixes = ["/rpc", "/suunto/", "/auth/"];
+const backendPrefixes = ["/rpc", "/suunto/", "/auth/", "/plans/"];
 
 const isBackendPath = (pathname: string) =>
   backendPrefixes.some(

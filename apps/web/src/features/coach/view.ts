@@ -5,7 +5,12 @@ import type {
   PlanWeek,
   PlannedSession,
 } from "@rat-stack/core/contracts";
-import { PlanStatusSchema, sessionDate } from "@rat-stack/core/contracts";
+import {
+  PlanStatusSchema,
+  planDownloadPath,
+  sessionDate,
+  sessionFilePath,
+} from "@rat-stack/core/contracts";
 import { Array, Option } from "effect";
 import type { Document, HtmlBuilder } from "foldkit/html";
 
@@ -23,6 +28,7 @@ import { chatView } from "./chat-view.js";
 import {
   chatCopy,
   dayNames,
+  downloadCopy,
   failureText,
   sidebarCopy,
   suuntoNoticeText,
@@ -195,6 +201,7 @@ const profileView = (h: HtmlBuilder<CoachMessage>, session: PlannedSession) => {
 
 const sessionCard = (
   h: HtmlBuilder<CoachMessage>,
+  planId: string,
   session: PlannedSession,
   date: string
 ) =>
@@ -226,12 +233,27 @@ const sessionCard = (
         ]
       ),
       profileView(h, session),
-      h.p([h.Class(styles.sessionDescription)], [session.description]),
+      h.div(
+        [h.Class(styles.sessionFoot)],
+        [
+          h.p([h.Class(styles.sessionDescription)], [session.description]),
+          h.a(
+            [
+              h.Class(styles.fileLink),
+              h.Href(sessionFilePath(planId, session.id)),
+              h.Download(""),
+              h.AriaLabel(downloadCopy.sessionLabel(session.title, date)),
+            ],
+            [downloadCopy.session]
+          ),
+        ]
+      ),
     ]
   );
 
 const weekView = (
   h: HtmlBuilder<CoachMessage>,
+  planId: string,
   week: PlanWeek,
   startsOn: string
 ) =>
@@ -251,7 +273,12 @@ const weekView = (
       h.ul(
         [h.Class(styles.sessionGrid)],
         week.sessions.map((session) =>
-          sessionCard(h, session, sessionDate(startsOn, week.week, session.day))
+          sessionCard(
+            h,
+            planId,
+            session,
+            sessionDate(startsOn, week.week, session.day)
+          )
         )
       ),
     ]
@@ -288,6 +315,24 @@ const phasesView = (
     ]
   );
 
+const downloadView = (h: HtmlBuilder<CoachMessage>, record: PlanRecord) =>
+  record.blocks.some((block) => block.weeks.length > 0)
+    ? h.div(
+        [h.Class(styles.planActions)],
+        [
+          h.a(
+            [
+              h.Class(styles.button.primary),
+              h.Href(planDownloadPath(record.id)),
+              h.Download(""),
+            ],
+            [downloadCopy.plan]
+          ),
+          h.span([h.Class(styles.planActionsNote)], [downloadCopy.planNote]),
+        ]
+      )
+    : h.empty;
+
 const planView = (record: PlanRecord, h: HtmlBuilder<CoachMessage>) =>
   PlanStatusSchema.match(record.status, {
     Failed: ({ reason }) =>
@@ -304,11 +349,12 @@ const planView = (record: PlanRecord, h: HtmlBuilder<CoachMessage>) =>
       h.div(
         [],
         [
+          downloadView(h, record),
           h.p([h.Class(styles.rationale)], [rationale]),
           phasesView(h, phases),
           ...record.blocks
             .flatMap((block) => block.weeks)
-            .map((week) => weekView(h, week, record.goal.startsOn)),
+            .map((week) => weekView(h, record.id, week, record.goal.startsOn)),
         ]
       ),
   });

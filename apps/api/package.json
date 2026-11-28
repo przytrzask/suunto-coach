@@ -28,6 +28,7 @@
     "@rat-stack/capability": "workspace:*",
     "@rat-stack/coach-anthropic": "workspace:*",
     "@rat-stack/core": "workspace:*",
+    "@rat-stack/fit": "workspace:*",
     "@rat-stack/plans": "workspace:*",
     "@rat-stack/suunto": "workspace:*",
     "alchemy": "2.0.0-beta.85",

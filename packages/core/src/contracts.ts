@@ -6,6 +6,7 @@ import { CoachReplySchema, CoachTurnInputSchema } from "./coaching/chat.js";
 import {
   ChatLimitReached,
   CoachUnavailable,
+  PlanNotReady,
   PlanStoreUnavailable,
   SignInLinkInvalid,
   SignInThrottled,
@@ -14,13 +15,19 @@ import {
   SuuntoNotConnected,
   TrainingHistoryUnavailable,
   UnknownPlan,
+  UnknownSession,
 } from "./coaching/errors.js";
 import { PlanRecordSchema } from "./coaching/plan-record.js";
 import {
   SUMMARY_MAX_WEEKS,
   TrainingSummarySchema,
 } from "./coaching/training-summary.js";
-import { PlanIdSchema, TrainingGoalSchema } from "./coaching/training.js";
+import {
+  PlanIdSchema,
+  SessionIdSchema,
+  TrainingGoalSchema,
+} from "./coaching/training.js";
+import { WorkoutFileSchema } from "./coaching/workout-files.js";
 import { FileStatsError, FileStatsSchema } from "./stats.js";
 
 export { FileStatsError, FileStatsSchema } from "./stats.js";
@@ -38,6 +45,7 @@ export const inspectFileContract = defineContract("inspectFile", {
 export {
   ChatLimitReached,
   CoachUnavailable,
+  PlanNotReady,
   PlanRejected,
   PlanStoreUnavailable,
   SignInLinkInvalid,
@@ -47,7 +55,15 @@ export {
   SuuntoNotConnected,
   TrainingHistoryUnavailable,
   UnknownPlan,
+  UnknownSession,
 } from "./coaching/errors.js";
+
+export {
+  DatedSessionSchema,
+  WorkoutFileSchema,
+  type DatedSession,
+  type WorkoutFile,
+} from "./coaching/workout-files.js";
 
 export {
   AccountSchema,
@@ -124,7 +140,7 @@ export {
   type WireStep,
 } from "./coaching/session-wire.js";
 
-export { sessionDate } from "./coaching/session-dates.js";
+export { datedSessions, sessionDate } from "./coaching/session-dates.js";
 
 export {
   draftFromWire,
@@ -212,6 +228,37 @@ export const listPlansContract = defineContract("listPlans", {
   failure: PlanStoreUnavailable,
   input: Schema.Struct({}),
   output: Schema.Array(PlanRecordSchema),
+});
+
+export const PLANS_PATH = "/plans";
+
+export const PLAN_ARCHIVE_TYPE = "application/zip";
+
+export const WORKOUT_FILE_TYPE = "application/vnd.ant.fit";
+
+export const planDownloadPath = (planId: string) =>
+  `${PLANS_PATH}/${encodeURIComponent(planId)}/download`;
+
+export const sessionFilePath = (planId: string, sessionId: string) =>
+  `${PLANS_PATH}/${encodeURIComponent(planId)}/sessions/${encodeURIComponent(sessionId)}.fit`;
+
+export const exportPlanContract = defineContract("exportPlan", {
+  annotations: { idempotent: true, readOnly: true },
+  description:
+    "Export a ready plan's detailed sessions as FIT workout files: one session as a .fit file, or every session in a ZIP",
+  failure: Schema.Union([
+    UnknownPlan,
+    UnknownSession,
+    PlanNotReady,
+    PlanStoreUnavailable,
+  ]),
+  input: Schema.Struct({
+    planId: PlanIdSchema,
+    sessionId: Schema.optionalKey(SessionIdSchema).annotate({
+      description: "One session to export; without it, the whole plan",
+    }),
+  }),
+  output: WorkoutFileSchema,
 });
 
 export const suuntoStatusContract = defineContract("suuntoStatus", {

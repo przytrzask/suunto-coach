@@ -38,6 +38,7 @@
     "@foldkit/vite-plugin": "0.29.0",
     "@rat-stack/auth": "workspace:*",
     "@rat-stack/coach-anthropic": "workspace:*",
+    "@rat-stack/fit": "workspace:*",
     "@tailwindcss/vite": "4.3.5",
     "@types/node": "24.19.2",
     "e2e": "0.24.0",

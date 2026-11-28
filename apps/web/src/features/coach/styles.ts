@@ -38,6 +38,14 @@ export const button = {
   secondary: `${buttonBase} border bg-background shadow-xs hover:bg-accent hover:text-accent-foreground`,
 };
 
+export const fileLink = `${buttonBase} h-7 border bg-background px-2.5 py-1 text-xs shadow-xs hover:bg-accent hover:text-accent-foreground`;
+
+export const planActions = "my-3 flex flex-wrap items-center gap-2";
+
+export const planActionsNote = "text-sm text-muted-foreground";
+
+export const sessionFoot = "flex items-start justify-between gap-2";
+
 export const refusal = "text-sm text-destructive";
 
 export const planList = "m-0 grid list-none gap-1 p-0";

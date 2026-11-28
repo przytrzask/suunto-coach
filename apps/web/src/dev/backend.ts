@@ -18,6 +18,7 @@ import {
   localPlanRunsLayer,
   memoryPlanStoreLayer,
 } from "@rat-stack/core";
+import { workoutFilesLayer } from "@rat-stack/fit";
 import * as RuntimeContext from "alchemy/RuntimeContext";
 import { Config, Effect, Layer, Option } from "effect";
 import * as Digest from "effect/crypto/Digest";
@@ -85,7 +86,8 @@ const adapters = Layer.mergeAll(
   devTrainingHistoryLayer,
   devSuuntoLinkLayer,
   coachLayer,
-  signIn
+  signIn,
+  workoutFilesLayer
 ).pipe(Layer.provideMerge(DevSuunto.layer));
 
 const services = localPlanRunsLayer.pipe(

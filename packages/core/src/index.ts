@@ -68,6 +68,7 @@ export {
   SignInCaller,
   SuuntoLink,
   TrainingHistory,
+  WorkoutFiles,
   type Caller,
   type SuuntoGrant,
 } from "./coaching/ports.js";
@@ -78,6 +79,8 @@ export {
   disconnectSuunto,
   suuntoConnectionCapabilities,
 } from "./coaching/suunto-connection.js";
+
+export { exportPlan, planFileCapabilities } from "./coaching/export-plan.js";
 
 export {
   identifyDraft,
@@ -112,10 +115,12 @@ export { memoryPlanStoreLayer } from "./coaching/memory-plan-store.js";
 
 export {
   CoachUnavailable,
+  PlanNotReady,
   PlanRejected,
   PlanStoreUnavailable,
   SuuntoConnectionFailed,
   SuuntoNotConnected,
   TrainingHistoryUnavailable,
   UnknownPlan,
+  UnknownSession,
 } from "./coaching/errors.js";

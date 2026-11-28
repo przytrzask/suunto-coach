@@ -12,6 +12,7 @@ import {
   anthropicCoachLayer,
 } from "@rat-stack/coach-anthropic";
 import { CoachChatConfig, CoachingConfig } from "@rat-stack/core";
+import { workoutFilesLayer } from "@rat-stack/fit";
 import type { PlanRunMessage } from "@rat-stack/plans";
 import { failDeadPlan, runQueuedPlan } from "@rat-stack/plans";
 import { d1PlanStoreLayer } from "@rat-stack/plans/d1";
@@ -61,7 +62,8 @@ const backendLayer = Layer.mergeAll(
   queuePlanRunsLayer,
   coachLayer,
   CoachChatConfig.layer,
-  CoachingConfig.layer
+  CoachingConfig.layer,
+  workoutFilesLayer
 ).pipe(
   Layer.provideMerge(d1PlanStoreLayer),
   Layer.provide(d1SuuntoVaultLayer),
