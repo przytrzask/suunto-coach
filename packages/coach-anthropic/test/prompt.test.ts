@@ -27,6 +27,11 @@ describe("plan prompt", () => {
         history: { from: "2026-12-07", to: "2027-01-04", workouts: [] },
         rampRatio: 0.1,
         rejected: request.rejected,
+        targets: {
+          heartRate: { max: 1, min: 0.5 },
+          power: { max: 1.5, min: 0.4 },
+          speed: { max: 1.3, min: 0.5 },
+        },
       });
 
       const detailed = Math.min(request.weeks, 4);

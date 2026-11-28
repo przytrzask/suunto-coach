@@ -12,6 +12,11 @@ export const planRunSettings = Effect.gen(function* decodePlanRunSettings() {
     baselineFloorMinutes: config.baselineFloorMinutes,
     baselineWeeks: config.baselineWeeks,
     rampRatio: config.rampRatio,
+    targets: {
+      heartRate: { max: config.heartRateMax, min: config.heartRateMin },
+      power: { max: config.powerMax, min: config.powerMin },
+      speed: { max: config.speedMax, min: config.speedMin },
+    },
   }).pipe(Effect.orDie);
 
   return { maxAttempts: Math.max(1, config.maxAttempts), policy };

@@ -6,9 +6,13 @@ import { PlanStore, PlanStoreUnavailable } from "@rat-stack/core";
 import type { PlanRecord } from "@rat-stack/core/contracts";
 import {
   AthleteIdSchema,
+  BlockStatusSchema,
+  PlanBlockSchema,
   PlanIdSchema,
   PlanStatusSchema,
+  PlanWeekSchema,
   TrainingGoalSchema,
+  firstBlock,
 } from "@rat-stack/core/contracts";
 import * as RuntimeContext from "alchemy/RuntimeContext";
 import { and, desc, eq, sql } from "drizzle-orm";
@@ -35,13 +39,41 @@ export const PlansDatabase = Effect.gen(function* makePlansDatabase() {
   return yield* Cloudflare.D1.Database("plans-d1", { migrations });
 });
 
+const PlanStatusJsonSchema = Schema.fromJsonString(PlanStatusSchema);
+
 const PlanRowSchema = Schema.Struct({
   athlete: AthleteIdSchema,
   createdAt: Schema.String,
   goal: Schema.fromJsonString(TrainingGoalSchema),
   id: PlanIdSchema,
-  status: Schema.fromJsonString(PlanStatusSchema),
+  status: PlanStatusJsonSchema,
 });
+
+const BlockRowSchema = Schema.Struct({
+  block: PlanBlockSchema.fields.block,
+  phase: PlanBlockSchema.fields.phase,
+  status: Schema.fromJsonString(BlockStatusSchema),
+  weeks: Schema.fromJsonString(Schema.Array(PlanWeekSchema)),
+});
+
+const ReadRowsSchema = Schema.Tuple([
+  Schema.Array(PlanRowSchema),
+  Schema.Array(BlockRowSchema),
+]);
+
+const PlanRowsSchema = Schema.Array(PlanRowSchema);
+
+const selectPlan =
+  "SELECT athlete, created_at AS createdAt, goal, id, status FROM plans WHERE athlete = ? AND id = ? LIMIT 1";
+
+const selectBlocks =
+  "SELECT block, phase, status, weeks FROM plan_blocks WHERE athlete = ? AND plan_id = ? ORDER BY block";
+
+const insertBlockWhilePending =
+  "INSERT INTO plan_blocks (athlete, block, phase, plan_id, status, weeks) SELECT athlete, ?, ?, id, ?, ? FROM plans WHERE id = ? AND json_extract(status, '$._tag') = 'Pending'";
+
+const settleWhilePending =
+  "UPDATE plans SET status = ? WHERE id = ? AND json_extract(status, '$._tag') = 'Pending'";
 
 const unavailable = (cause: unknown) => new PlanStoreUnavailable({ cause });
 
@@ -51,11 +83,8 @@ const run = <A, E, R>(query: Effect.Effect<A, E, R>) =>
     Effect.provide(RuntimeContext.RuntimeContext.phantom)
   );
 
-const decodeRow = (row: typeof PlanRowSchema.Encoded) =>
-  Schema.decodeEffect(PlanRowSchema)(row).pipe(Effect.mapError(unavailable));
-
 const encodeStatus = (status: PlanRecord["status"]) =>
-  Schema.encodeEffect(Schema.fromJsonString(PlanStatusSchema))(status).pipe(
+  Schema.encodeEffect(PlanStatusJsonSchema)(status).pipe(
     Effect.mapError(unavailable)
   );
 
@@ -81,9 +110,38 @@ export const makeD1PlanStore = Effect.fn("makeD1PlanStore")(
         Effect.asVoid
       );
 
+    const batch = (
+      statements: readonly (readonly [string, readonly unknown[]])[]
+    ) =>
+      run(
+        db.$client.batch(
+          statements.map(([text, params]) => db.$client.unsafe(text, params))
+        )
+      );
+
     return PlanStore.of({
-      complete: (planId, draft) =>
-        settle(planId, PlanStatusSchema.cases.Ready.make({ draft })),
+      complete: Effect.fn("D1PlanStore.complete")(
+        function* complete(planId, draft) {
+          const status = yield* encodeStatus(
+            PlanStatusSchema.cases.Ready.make({
+              phases: draft.phases,
+              rationale: draft.rationale,
+            })
+          );
+
+          const row = yield* Schema.encodeEffect(BlockRowSchema)(
+            firstBlock(draft)
+          ).pipe(Effect.mapError(unavailable));
+
+          yield* batch([
+            [
+              insertBlockWhilePending,
+              [row.block, row.phase, row.status, row.weeks, planId],
+            ],
+            [settleWhilePending, [status, planId]],
+          ]);
+        }
+      ),
       create: Effect.fn("D1PlanStore.create")(function* create(athlete, goal) {
         const id = yield* random
           .uuidV4()
@@ -98,15 +156,20 @@ export const makeD1PlanStore = Effect.fn("makeD1PlanStore")(
 
         const record: PlanRecord = {
           athlete,
+          blocks: [],
           createdAt,
           goal,
           id,
           status: PlanStatusSchema.cases.Pending.make({}),
         };
 
-        const row = yield* Schema.encodeEffect(PlanRowSchema)(record).pipe(
-          Effect.mapError(unavailable)
-        );
+        const row = yield* Schema.encodeEffect(PlanRowSchema)({
+          athlete,
+          createdAt,
+          goal,
+          id,
+          status: record.status,
+        }).pipe(Effect.mapError(unavailable));
 
         yield* run(db.insert(Plans).values(row));
 
@@ -122,19 +185,22 @@ export const makeD1PlanStore = Effect.fn("makeD1PlanStore")(
             .where(eq(Plans.athlete, athlete))
             .orderBy(desc(Plans.createdAt), desc(Plans.id))
             .limit(limit)
-        ).pipe(Effect.flatMap(Effect.forEach(decodeRow))),
-      read: (athlete, planId) =>
-        run(
-          db
-            .select()
-            .from(Plans)
-            .where(and(eq(Plans.athlete, athlete), eq(Plans.id, planId)))
-            .limit(1)
         ).pipe(
-          Effect.flatMap(([row]) =>
-            row === undefined ? Effect.undefined : decodeRow(row)
-          )
+          Effect.flatMap(Schema.decodeEffect(PlanRowsSchema)),
+          Effect.mapError(unavailable),
+          Effect.map((rows) => rows.map((row) => ({ ...row, blocks: [] })))
         ),
+      read: Effect.fn("D1PlanStore.read")(function* read(athlete, planId) {
+        const [[plan], blocks] = yield* batch([
+          [selectPlan, [athlete, planId]],
+          [selectBlocks, [athlete, planId]],
+        ]).pipe(
+          Effect.flatMap(Schema.decodeUnknownEffect(ReadRowsSchema)),
+          Effect.mapError(unavailable)
+        );
+
+        return plan === undefined ? undefined : { ...plan, blocks };
+      }),
     });
   }
 );

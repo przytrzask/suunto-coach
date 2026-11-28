@@ -1,5 +1,5 @@
 import { Coach, CoachUnavailable, coachFailure } from "@rat-stack/core";
-import { PlanDraftSchema } from "@rat-stack/core/contracts";
+import { WirePlanDraftSchema, draftFromWire } from "@rat-stack/core/contracts";
 import { Duration, Effect, Layer } from "effect";
 import * as LanguageModel from "effect/ai/LanguageModel";
 import type { HttpClient } from "effect/http/HttpClient";
@@ -28,10 +28,10 @@ export const anthropicCoachLayer: Layer.Layer<
             { content: COACH_SYSTEM, role: "system" },
             { content: coachPrompt(request), role: "user" },
           ],
-          schema: PlanDraftSchema,
+          schema: WirePlanDraftSchema,
         }).pipe(
           Effect.provideService(LanguageModel.LanguageModel, model),
-          Effect.map((response) => response.value),
+          Effect.map((response) => draftFromWire(response.value)),
           Effect.mapError(coachFailure),
           Effect.timeoutOrElse({
             duration: timeout,

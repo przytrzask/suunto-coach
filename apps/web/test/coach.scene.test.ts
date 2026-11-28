@@ -2,8 +2,14 @@ import { Dialog } from "@foldkit/ui";
 import type { PlanRecord, TrainingGoal } from "@rat-stack/core/contracts";
 import {
   AthleteIdSchema,
+  BlockStatusSchema,
   PlanFailureReasonSchema,
   PlanIdSchema,
+  RepeatSchema,
+  SessionIdSchema,
+  StepLengthSchema,
+  StepSchema,
+  StepTargetSchema,
   PlanStatusSchema,
   PlanViolationSchema,
 } from "@rat-stack/core/contracts";
@@ -28,6 +34,8 @@ import { describe, test } from "vitest";
 import { SendTurn } from "../src/client/coach/chat/command.js";
 import { Message as ChatMessage } from "../src/client/coach/chat/message.js";
 import { ChatEntry, Turn } from "../src/client/coach/chat/model.js";
+import { ReadPlan } from "../src/client/coach/command.js";
+import { Message } from "../src/client/coach/message.js";
 import type { CoachModel } from "../src/client/coach/model.js";
 import {
   Account,
@@ -39,6 +47,10 @@ import { update } from "../src/client/coach/update.js";
 import { view } from "../src/features/coach/view.js";
 
 const { Failed, Pending, Ready } = PlanStatusSchema.cases;
+
+const { Effort, Open, Power } = StepTargetSchema.cases;
+
+const { Time } = StepLengthSchema.cases;
 
 const connected: CoachModel = {
   ...initialModel({
@@ -66,6 +78,7 @@ const pendingId = Schema.decodeSync(PlanIdSchema)(
 
 const pending: PlanRecord = {
   athlete: Schema.decodeSync(AthleteIdSchema)("athlete"),
+  blocks: [],
   createdAt: "2026-11-05T10:00:00.000Z",
   goal,
   id: pendingId,
@@ -75,20 +88,72 @@ const pending: PlanRecord = {
 const ready: PlanRecord = {
   ...pending,
   status: Ready.make({
-    draft: {
-      phases: [
+    phases: [
+      {
+        focus: "aerobic base",
+        fromWeek: 1,
+        name: "Base",
+        toWeek: 8,
+        weeklyMinutes: { high: 240, low: 180 },
+      },
+    ],
+    rationale: "Start with easy volume.",
+  }),
+};
+
+const readWithBlocks: PlanRecord = {
+  ...ready,
+  blocks: [
+    {
+      block: 1,
+      phase: "Base",
+      status: BlockStatusSchema.cases.Ready.make({}),
+      weeks: [
         {
-          focus: "aerobic base",
-          fromWeek: 1,
-          name: "Base",
-          toWeek: 8,
-          weeklyMinutes: { high: 240, low: 180 },
+          focus: "Easy volume",
+          sessions: [
+            {
+              day: 2,
+              description: "Warm up, 3 sweet spot blocks, cool down",
+              durationMinutes: 55,
+              id: Schema.decodeSync(SessionIdSchema)(
+                "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+              ),
+              kind: "intervals",
+              sport: "ride",
+              steps: [
+                StepSchema.make({
+                  intent: "warmup",
+                  length: Time.make({ seconds: 600 }),
+                  name: "Warm-up",
+                  target: Effort.make({ label: "easy" }),
+                }),
+                RepeatSchema.make({
+                  steps: [
+                    StepSchema.make({
+                      intent: "work",
+                      length: Time.make({ seconds: 600 }),
+                      name: "Sweet spot",
+                      target: Power.make({ high: 0.92, low: 0.88 }),
+                    }),
+                    StepSchema.make({
+                      intent: "recover",
+                      length: Time.make({ seconds: 300 }),
+                      name: "Easy",
+                      target: Open.make({}),
+                    }),
+                  ],
+                  times: 3,
+                }),
+              ],
+              title: "3×10 min sweet spot",
+            },
+          ],
+          week: 1,
         },
       ],
-      rationale: "Start with easy volume.",
-      weeks: [],
     },
-  }),
+  ],
 };
 
 describe("coach page", () => {
@@ -171,6 +236,18 @@ describe("coach page", () => {
       click(role("button", { name: /Half marathon/u })),
       expect(text("Start with easy volume.")).toExist(),
       expect(role("textbox", { name: "Message the coach" })).not.toExist(),
+      Command.resolve(
+        ReadPlan({ planId: ready.id }),
+        Message.PolledPlan({ record: readWithBlocks })
+      ),
+      expect(text("Week 1: Easy volume")).toExist(),
+      expect(text("3×10 min sweet spot")).toExist(),
+      expect(text("3×10 min @ 88–92% FTP")).toExist(),
+      expect(text("Tue 10 Nov")).toExist(),
+      expect(
+        role("img", { name: "Intensity profile of 3×10 min sweet spot" })
+      ).toExist(),
+      expect(text("Warm up, 3 sweet spot blocks, cool down")).toExist(),
       click(role("button", { name: "Coach chat" })),
       expect(role("textbox", { name: "Message the coach" })).toExist(),
       expect(text("Start with easy volume.")).not.toExist()
@@ -251,6 +328,10 @@ describe("coach page", () => {
       expect(role("button", { name: "Open plans" })).toHaveAttr(
         "aria-expanded",
         "false"
+      ),
+      Command.resolve(
+        ReadPlan({ planId: ready.id }),
+        Message.FailedRead({ planId: ready.id })
       )
     );
   });

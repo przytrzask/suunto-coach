@@ -24,6 +24,7 @@ import {
   LoadPlans,
   LoadStatus,
   PollPlan,
+  ReadPlan,
   RequestPlan,
   RequestSignInLink,
 } from "./command.js";
@@ -38,10 +39,21 @@ type Return = Update.Return<CoachModel, CoachMessage, CoachResources>;
 
 type CoachStep = Update.Step<CoachModel, CoachMessage, CoachResources>;
 
-const showPlan = (model: CoachModel, planId: PlanId): CoachModel => ({
-  ...model,
-  drawerOpen: false,
-  pane: Pane.Plan({ planId }),
+const needsBlocks = (model: CoachModel, planId: PlanId) =>
+  model.plans.some(
+    (plan) =>
+      plan.id === planId &&
+      PlanStatusSchema.guards.Ready(plan.status) &&
+      plan.blocks.length === 0
+  );
+
+const showPlan = (model: CoachModel, planId: PlanId): Return => ({
+  commands: needsBlocks(model, planId) ? [ReadPlan({ planId })] : [],
+  model: {
+    ...model,
+    drawerOpen: false,
+    pane: Pane.Plan({ planId }),
+  },
 });
 
 const foldDisconnectDialogOutMessage = Dialog.OutMessage.match<
@@ -88,7 +100,8 @@ const foldChat = Update.foldChild({
       (model) => ({ commands: [RequestPlan({ goal })], model }),
     SelectedPlan:
       ({ planId }) =>
-      (model) => ({ model: showPlan(model, planId) }),
+      (model) =>
+        showPlan(model, planId),
   }),
   update: Chat.update,
 });
@@ -153,7 +166,7 @@ export const update = (model: CoachModel, message: CoachMessage): Return =>
             drawerOpen: false,
             pane: Pane.Chat(),
           }),
-    ClickedPlan: ({ planId }) => ({ model: showPlan(model, planId) }),
+    ClickedPlan: ({ planId }) => showPlan(model, planId),
     ClickedUseDifferentEmail: () =>
       Account.guards.LinkSent(model.account)
         ? { model: { ...model, account: signedOut(model.account.email) } }
@@ -167,6 +180,7 @@ export const update = (model: CoachModel, message: CoachMessage): Return =>
       commands: [PollPlan({ planId })],
       model,
     }),
+    FailedRead: () => ({ model }),
     FailedStatus: () => ({
       commands: [LoadAccount()],
       model: { ...model, connection: Connection.Unreachable() },

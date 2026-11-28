@@ -58,6 +58,16 @@ export const PollPlan = Command.define("PollPlan", {
   messages: [Message.PolledPlan, Message.FailedPoll],
 });
 
+export const ReadPlan = Command.define("ReadPlan", {
+  args: { planId: PlanIdSchema },
+  execute: ({ planId }) =>
+    CoachClient.use((client) => client.readPlan({ planId })).pipe(
+      Effect.map((record) => Message.PolledPlan({ record })),
+      Effect.orElseSucceed(() => Message.FailedRead({ planId }))
+    ),
+  messages: [Message.PolledPlan, Message.FailedRead],
+});
+
 const LINK_UNREACHABLE =
   "The sign-in request did not reach the server. Try again in a moment.";
 

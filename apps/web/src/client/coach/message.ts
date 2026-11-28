@@ -19,6 +19,7 @@ export const Message = defineMessageUnion({
   FailedAccount: {},
   FailedPlans: {},
   FailedPoll: { planId: PlanIdSchema },
+  FailedRead: { planId: PlanIdSchema },
   FailedStatus: {},
   GotChatMessage: { message: ChatMessage },
   GotDisconnectDialogMessage: { message: Dialog.Message },

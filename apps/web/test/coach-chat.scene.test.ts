@@ -5,10 +5,12 @@ import type {
 } from "@rat-stack/core/contracts";
 import {
   AthleteIdSchema,
+  BlockStatusSchema,
   ChoicesBlockSchema,
   GoalCardBlockSchema,
   PlanIdSchema,
   PlanStatusSchema,
+  SessionIdSchema,
 } from "@rat-stack/core/contracts";
 import { Option, Schema } from "effect";
 import {
@@ -90,6 +92,7 @@ const failedTurn = (reason: "limit" | "timeout" | "unavailable") =>
 
 const pending: PlanRecord = {
   athlete: Schema.decodeSync(AthleteIdSchema)("athlete"),
+  blocks: [],
   createdAt: "2026-11-23T10:00:00.000Z",
   goal,
   id: Schema.decodeSync(PlanIdSchema)("0f8fad5b-d9cb-469f-a165-70867728950e"),
@@ -98,18 +101,11 @@ const pending: PlanRecord = {
 
 const ready: PlanRecord = {
   ...pending,
-  status: Ready.make({
-    draft: {
-      phases: [
-        {
-          focus: "aerobic volume",
-          fromWeek: 1,
-          name: "Base",
-          toWeek: 26,
-          weeklyMinutes: { high: 600, low: 480 },
-        },
-      ],
-      rationale: "Build the engine first.",
+  blocks: [
+    {
+      block: 1,
+      phase: "Base",
+      status: BlockStatusSchema.cases.Ready.make({}),
       weeks: [
         {
           focus: "Easy volume",
@@ -118,14 +114,31 @@ const ready: PlanRecord = {
               day: 2,
               description: "Technique",
               durationMinutes: 45,
+              id: Schema.decodeSync(SessionIdSchema)(
+                "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+              ),
               kind: "easy",
               sport: "swim",
+              steps: [],
+              title: "Technique swim",
             },
           ],
           week: 1,
         },
       ],
     },
+  ],
+  status: Ready.make({
+    phases: [
+      {
+        focus: "aerobic volume",
+        fromWeek: 1,
+        name: "Base",
+        toWeek: 26,
+        weeklyMinutes: { high: 600, low: 480 },
+      },
+    ],
+    rationale: "Build the engine first.",
   }),
 };
 

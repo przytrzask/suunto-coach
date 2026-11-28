@@ -64,6 +64,12 @@ const violationText = (violation: PlanViolation): string =>
       `The phases skip or repeat week ${gapOrOverlapAt} of ${expectedWeeks}.`,
     RampTooSteep: ({ allowedMinutes, receivedMinutes, week }) =>
       `Week ${week} jumps to ${receivedMinutes} min (limit ${allowedMinutes}).`,
+    StepTargetOutOfBounds: ({ high, low, max, min, title, week }) =>
+      `Week ${week}, "${title}": a target of ${Math.round(low * 100)}–${Math.round(high * 100)}% is outside ${Math.round(min * 100)}–${Math.round(max * 100)}%.`,
+    StepsDontMatchDuration: ({ durationMinutes, stepMinutes, title, week }) =>
+      `Week ${week}, "${title}": the steps add up to ${stepMinutes} min, not ${durationMinutes}.`,
+    StepsUnfitForWatch: ({ title, week }) =>
+      `Week ${week}, "${title}": its steps don't fit on a watch.`,
     TooManyTrainingDays: ({ allowed, received, week }) =>
       `Week ${week} trains ${received} days (you asked for ${allowed}).`,
     WeeksOutOfOrder: ({ week }) => `Week ${week} is out of order.`,

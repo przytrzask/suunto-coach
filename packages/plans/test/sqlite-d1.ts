@@ -25,11 +25,38 @@ const migrationDirectory = fileURLToPath(
   new URL("../migrations/", import.meta.url)
 );
 
-const migrations = readdirSync(migrationDirectory)
+const rollbackDirectory = fileURLToPath(
+  new URL("../rollbacks/", import.meta.url)
+);
+
+const statements = (script: string) =>
+  script.replaceAll("--> statement-breakpoint", "");
+
+export const migrations = readdirSync(migrationDirectory)
   .toSorted()
-  .map((folder) =>
-    readFileSync(`${migrationDirectory}${folder}/migration.sql`, "utf-8")
-  );
+  .map((folder) => ({
+    folder,
+    sql: statements(
+      readFileSync(`${migrationDirectory}${folder}/migration.sql`, "utf-8")
+    ),
+  }));
+
+export const rollbackFor = (folder: string) =>
+  readFileSync(`${rollbackDirectory}${folder}.sql`, "utf-8");
+
+export type Sqlite = DatabaseSync;
+
+export const emptySqlite = (): Sqlite => new DatabaseSync(":memory:");
+
+export const migratedSqlite = () => {
+  const sqlite = emptySqlite();
+
+  for (const migration of migrations) {
+    sqlite.exec(migration.sql);
+  }
+
+  return sqlite;
+};
 
 const emptyMeta = {
   changed_db: false,
@@ -47,18 +74,45 @@ const unsupported = (call: string): never => {
   );
 };
 
-export const sqliteD1 = (): D1Database => {
-  const sqlite = new DatabaseSync(":memory:");
+const atomically = <A>(sqlite: Sqlite, run: () => A): A => {
+  sqlite.exec("BEGIN");
 
-  for (const migration of migrations) {
-    sqlite.exec(migration.replaceAll("--> statement-breakpoint", ""));
+  try {
+    const result = run();
+    sqlite.exec("COMMIT");
+
+    return result;
+  } catch (error) {
+    sqlite.exec("ROLLBACK");
+    throw error;
   }
+};
 
-  const rows = (query: string, params: SqlParams) =>
-    sqlite
+export const sqliteD1 = (
+  recording: {
+    readonly batches?: (readonly string[])[];
+    readonly queries?: string[];
+    readonly sqlite?: DatabaseSync;
+  } = {}
+): D1Database => {
+  const sqlite = recording.sqlite ?? migratedSqlite();
+
+  const rows = (query: string, params: SqlParams) => {
+    recording.queries?.push(query);
+
+    return sqlite
       .prepare(query)
       .all(...params)
       .map((row) => ({ ...row }));
+  };
+
+  const results = (query: string, params: SqlParams) => ({
+    meta: emptyMeta,
+    results: rows(query, params),
+    success: true as const,
+  });
+
+  const bound = new WeakMap<object, { params: SqlParams; query: string }>();
 
   const statement = (query: string, params: SqlParams) => {
     const rowValues = () =>
@@ -78,30 +132,46 @@ export const sqliteD1 = (): D1Database => {
       );
     }
 
-    return {
-      all: () =>
-        Promise.resolve({
-          meta: emptyMeta,
-          results: rows(query, params),
-          success: true as const,
-        }),
+    const prepared = {
+      all: () => Promise.resolve(results(query, params)),
       bind: (...values: readonly unknown[]) =>
         statement(query, Schema.decodeUnknownSync(SqlParamsSchema)(values)),
       first: () => unsupported("first"),
       raw,
       run: () => unsupported("run"),
     };
+
+    bound.set(prepared, { params, query });
+
+    return prepared;
   };
 
   const database = {
-    batch: () => unsupported("batch"),
+    batch: (prepared: readonly object[]) =>
+      Promise.resolve(
+        atomically(sqlite, () =>
+          prepared.map((each, index) => {
+            const found = bound.get(each);
+
+            if (index === 0) {
+              recording.batches?.push(
+                prepared.map((item) => bound.get(item)?.query ?? "")
+              );
+            }
+
+            return found === undefined
+              ? unsupported("batch of statements from another database")
+              : results(found.query, found.params);
+          })
+        )
+      ),
     dump: () => unsupported("dump"),
     exec: () => unsupported("exec"),
     prepare: (query: string) => statement(query, []),
     withSession: () => unsupported("withSession"),
   };
 
-  // SAFETY: @effect/sql-d1 calls only prepare, bind, all, and raw here, which this facade implements over node:sqlite.
+  // SAFETY: @effect/sql-d1 calls only prepare, bind, all, raw, and batch here, which this facade implements over node:sqlite.
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- test fake: the facade implements only the D1 calls @effect/sql-d1 makes.
   return database as D1Database;
 };

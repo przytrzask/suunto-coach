@@ -80,6 +80,7 @@ export {
 } from "./coaching/suunto-connection.js";
 
 export {
+  identifyDraft,
   planMachine,
   planOutcome,
   runPlanMachine,
@@ -89,6 +90,9 @@ export {
 export {
   baselineWeeklyMinutes,
   checkPlan,
+  sessionViolations,
+  TargetBoundsSchema,
+  type TargetBounds,
   detailedWeekCount,
   phaseAllowedMinutes,
   PlanPolicySchema,

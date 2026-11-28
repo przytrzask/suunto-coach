@@ -1,13 +1,40 @@
 import { DateTime, Schema } from "effect";
 
-import { MAX_DETAILED_WEEKS } from "./training.js";
+import {
+  MAX_DETAILED_WEEKS,
+  StepLengthSchema,
+  StepTargetSchema,
+  expandedSteps,
+  isRepeat,
+  stepSeconds,
+  stepsOf,
+} from "./training.js";
 import type {
+  DraftSession,
+  DraftWeek,
   PlanDraft,
   PlanPhase,
-  PlanWeek,
+  Step,
   TrainingGoal,
   TrainingHistoryData,
 } from "./training.js";
+
+const FractionBoundsSchema = Schema.Struct({
+  max: Schema.Finite,
+  min: Schema.Finite,
+}).check(
+  Schema.makeFilter(({ max, min }) => min > 0 && min <= max, {
+    description: "a positive lower bound no higher than the upper one",
+  })
+);
+
+export const TargetBoundsSchema = Schema.Struct({
+  heartRate: FractionBoundsSchema,
+  power: FractionBoundsSchema,
+  speed: FractionBoundsSchema,
+});
+
+export type TargetBounds = typeof TargetBoundsSchema.Type;
 
 export const PlanPolicySchema = Schema.Struct({
   baselineFloorMinutes: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
@@ -15,7 +42,38 @@ export const PlanPolicySchema = Schema.Struct({
     Schema.isBetween({ maximum: 12, minimum: 1 })
   ),
   rampRatio: Schema.Finite.check(Schema.isBetween({ maximum: 1, minimum: 0 })),
+  targets: TargetBoundsSchema,
 });
+
+export const MAX_SESSION_ENTRIES = 20;
+
+export const MAX_REPEAT_STEPS = 6;
+
+export const MAX_REPEAT_TIMES = 50;
+
+export const MAX_STEP_NAME = 24;
+
+export const MAX_SESSION_TITLE = 60;
+
+export const STEP_DURATION_TOLERANCE_SECONDS = 120;
+
+export const StepProblemSchema = Schema.Literals([
+  "noSteps",
+  "tooManyEntries",
+  "repeatTimes",
+  "repeatSteps",
+  "stepName",
+  "title",
+  "lengthNotPositive",
+]);
+
+export type StepProblem = typeof StepProblemSchema.Type;
+
+const sessionRef = {
+  day: Schema.Int,
+  title: Schema.String,
+  week: Schema.Int,
+};
 
 export type PlanPolicy = typeof PlanPolicySchema.Type;
 
@@ -34,6 +92,20 @@ export const PlanViolationSchema = Schema.TaggedUnion({
     receivedMinutes: Schema.Int,
     week: Schema.Int,
   },
+  StepTargetOutOfBounds: {
+    ...sessionRef,
+    high: Schema.Finite,
+    low: Schema.Finite,
+    max: Schema.Finite,
+    min: Schema.Finite,
+    target: Schema.Literals(["power", "heartRate", "speed"]),
+  },
+  StepsDontMatchDuration: {
+    ...sessionRef,
+    durationMinutes: Schema.Int,
+    stepMinutes: Schema.Int,
+  },
+  StepsUnfitForWatch: { ...sessionRef, problem: StepProblemSchema },
   TooManyTrainingDays: {
     allowed: Schema.Int,
     received: Schema.Int,
@@ -47,6 +119,9 @@ const {
   PhaseRampTooSteep,
   PhasesDontCoverPlan,
   RampTooSteep,
+  StepsUnfitForWatch,
+  StepTargetOutOfBounds,
+  StepsDontMatchDuration,
   TooManyTrainingDays,
   WeeksOutOfOrder,
   WrongWeekCount,
@@ -61,10 +136,10 @@ const dayNumber = (isoDate: string) =>
     DateTime.toEpochMillis(DateTime.makeUnsafe(`${isoDate}T00:00:00Z`)) / DAY_MS
   );
 
-export const weekMinutes = (week: PlanWeek) =>
+export const weekMinutes = (week: DraftWeek) =>
   week.sessions.reduce((total, session) => total + session.durationMinutes, 0);
 
-export const trainingDays = (week: PlanWeek) =>
+export const trainingDays = (week: DraftWeek) =>
   new Set(week.sessions.map((session) => session.day)).size;
 
 export const baselineWeeklyMinutes = (
@@ -151,6 +226,130 @@ const phaseViolations = (
   ];
 };
 
+const lengthNotPositive = (step: Step) =>
+  StepLengthSchema.match(step.length, {
+    Distance: ({ meters }) => meters <= 0,
+    Time: ({ seconds }) => seconds <= 0,
+    UntilLap: () => false,
+  });
+
+const stepProblems = (session: DraftSession): readonly StepProblem[] => {
+  const steps = stepsOf(session.steps);
+  const repeats = session.steps.filter(isRepeat);
+
+  const checks: readonly (readonly [boolean, StepProblem])[] = [
+    [session.steps.length === 0, "noSteps"],
+    [session.steps.length > MAX_SESSION_ENTRIES, "tooManyEntries"],
+    [
+      repeats.some(({ times }) => times < 1 || times > MAX_REPEAT_TIMES),
+      "repeatTimes",
+    ],
+    [
+      repeats.some(
+        ({ steps: inner }) =>
+          inner.length === 0 || inner.length > MAX_REPEAT_STEPS
+      ),
+      "repeatSteps",
+    ],
+    [steps.some(({ name }) => name.length > MAX_STEP_NAME), "stepName"],
+    [
+      session.title.trim() === "" || session.title.length > MAX_SESSION_TITLE,
+      "title",
+    ],
+    [steps.some(lengthNotPositive), "lengthNotPositive"],
+  ];
+
+  return checks.flatMap(([failed, problem]) => (failed ? [problem] : []));
+};
+
+type BoundedTarget = keyof TargetBounds;
+
+interface BoundedRange {
+  readonly high: number;
+  readonly kind: BoundedTarget;
+  readonly low: number;
+}
+
+const boundedRange = (step: Step): readonly BoundedRange[] =>
+  StepTargetSchema.match(step.target, {
+    Effort: () => [],
+    HeartRate: ({ high, low }) => [{ high, kind: "heartRate" as const, low }],
+    Open: () => [],
+    Power: ({ high, low }) => [{ high, kind: "power" as const, low }],
+    Speed: ({ high, low }) => [{ high, kind: "speed" as const, low }],
+  });
+
+const outOfBounds = ({ high, kind, low }: BoundedRange, bounds: TargetBounds) =>
+  low > high || low < bounds[kind].min || high > bounds[kind].max;
+
+const targetViolations = (
+  session: DraftSession,
+  week: number,
+  bounds: TargetBounds
+): readonly PlanViolation[] =>
+  stepsOf(session.steps)
+    .flatMap(boundedRange)
+    .filter((range) => outOfBounds(range, bounds))
+    .map(({ high, kind, low }) =>
+      StepTargetOutOfBounds.make({
+        day: session.day,
+        high,
+        low,
+        max: bounds[kind].max,
+        min: bounds[kind].min,
+        target: kind,
+        title: session.title,
+        week,
+      })
+    );
+
+const durationViolations = (
+  session: DraftSession,
+  week: number
+): readonly PlanViolation[] => {
+  const timings = expandedSteps(session.steps).map(stepSeconds);
+
+  if (timings.length === 0 || timings.includes(undefined)) {
+    return [];
+  }
+
+  let seconds = 0;
+
+  for (const timing of timings) {
+    seconds += timing ?? 0;
+  }
+
+  return Math.abs(seconds - session.durationMinutes * 60) >
+    STEP_DURATION_TOLERANCE_SECONDS
+    ? [
+        StepsDontMatchDuration.make({
+          day: session.day,
+          durationMinutes: session.durationMinutes,
+          stepMinutes: Math.round(seconds / 60),
+          title: session.title,
+          week,
+        }),
+      ]
+    : [];
+};
+
+export const sessionViolations = (
+  session: DraftSession,
+  week: number,
+  policy: PlanPolicy
+): readonly PlanViolation[] => [
+  ...stepProblems(session).map((problem) =>
+    StepsUnfitForWatch.make({
+      day: session.day,
+      problem,
+      title: session.title,
+      week,
+    })
+  ),
+  ...targetViolations(session, week, policy.targets),
+  ...durationViolations(session, week),
+];
+
 export const checkPlan = (
   draft: PlanDraft,
   goal: TrainingGoal,
@@ -208,6 +407,11 @@ export const checkPlan = (
 
   return [
     ...violations,
+    ...draft.weeks.flatMap((week) =>
+      week.sessions.flatMap((session) =>
+        sessionViolations(session, week.week, policy)
+      )
+    ),
     ...phaseViolations(draft.phases, goal, baseline, policy),
   ];
 };

@@ -3,10 +3,14 @@ import { Schema } from "effect";
 import { PlanViolationSchema } from "./plan-rules.js";
 import {
   AthleteIdSchema,
-  PlanDraftSchema,
+  MAX_DETAILED_WEEKS,
+  MAX_GOAL_WEEKS,
   PlanIdSchema,
+  PlanOutlineSchema,
+  PlanWeekSchema,
   TrainingGoalSchema,
 } from "./training.js";
+import type { IdentifiedDraft } from "./training.js";
 
 export const PlanFailureReasonSchema = Schema.TaggedUnion({
   CoachUnavailable: {},
@@ -20,13 +24,35 @@ export type PlanFailureReason = typeof PlanFailureReasonSchema.Type;
 export const PlanStatusSchema = Schema.TaggedUnion({
   Failed: { reason: PlanFailureReasonSchema },
   Pending: {},
-  Ready: { draft: PlanDraftSchema },
+  Ready: PlanOutlineSchema.fields,
 });
 
 export type PlanStatus = typeof PlanStatusSchema.Type;
 
+export const BlockStatusSchema = Schema.TaggedUnion({
+  Failed: { reason: PlanFailureReasonSchema },
+  Pending: {},
+  Ready: {},
+});
+
+export type BlockStatus = typeof BlockStatusSchema.Type;
+
+export const PlanBlockSchema = Schema.Struct({
+  block: Schema.Int.check(
+    Schema.isBetween({ maximum: MAX_GOAL_WEEKS, minimum: 1 })
+  ),
+  phase: Schema.String.check(Schema.isMaxLength(40)),
+  status: BlockStatusSchema,
+  weeks: Schema.Array(PlanWeekSchema).check(
+    Schema.isMaxLength(MAX_DETAILED_WEEKS)
+  ),
+});
+
+export type PlanBlock = typeof PlanBlockSchema.Type;
+
 export const PlanRecordSchema = Schema.Struct({
   athlete: AthleteIdSchema,
+  blocks: Schema.Array(PlanBlockSchema),
   createdAt: Schema.String,
   goal: TrainingGoalSchema,
   id: PlanIdSchema,
@@ -34,3 +60,12 @@ export const PlanRecordSchema = Schema.Struct({
 });
 
 export type PlanRecord = typeof PlanRecordSchema.Type;
+
+export const firstBlock = (draft: IdentifiedDraft): PlanBlock => ({
+  block: 1,
+  phase:
+    draft.phases.find((phase) => phase.fromWeek <= 1 && phase.toWeek >= 1)
+      ?.name ?? "",
+  status: BlockStatusSchema.cases.Ready.make({}),
+  weeks: draft.weeks,
+});

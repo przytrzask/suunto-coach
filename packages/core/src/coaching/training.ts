@@ -1,4 +1,4 @@
-import { DateTime, Option, Schema } from "effect";
+import { DateTime, Option, Predicate, Schema } from "effect";
 
 export const AthleteIdSchema = Schema.NonEmptyString.pipe(
   Schema.brand("AthleteId")
@@ -114,7 +114,91 @@ export const SessionKindSchema = Schema.Literals([
   "cross-training",
 ]);
 
-export const PlannedSessionSchema = Schema.Struct({
+export const SessionIdSchema = Schema.String.check(Schema.isUUID(4)).pipe(
+  Schema.brand("SessionId")
+);
+
+export type SessionId = typeof SessionIdSchema.Type;
+
+export const StepIntentSchema = Schema.Literals([
+  "warmup",
+  "work",
+  "recover",
+  "cooldown",
+  "rest",
+]);
+
+export type StepIntent = typeof StepIntentSchema.Type;
+
+export const StepLengthSchema = Schema.TaggedUnion({
+  Distance: { meters: Schema.Int },
+  Time: { seconds: Schema.Int },
+  UntilLap: {},
+});
+
+export type StepLength = typeof StepLengthSchema.Type;
+
+export const EffortLabelSchema = Schema.Literals([
+  "easy",
+  "steady",
+  "hard",
+  "max",
+]);
+
+export type EffortLabel = typeof EffortLabelSchema.Type;
+
+const fractionRange = { high: Schema.Finite, low: Schema.Finite };
+
+export const StepTargetSchema = Schema.TaggedUnion({
+  Effort: { label: EffortLabelSchema },
+  HeartRate: fractionRange,
+  Open: {},
+  Power: fractionRange,
+  Speed: fractionRange,
+});
+
+export type StepTarget = typeof StepTargetSchema.Type;
+
+export const StepSchema = Schema.TaggedStruct("Step", {
+  intent: StepIntentSchema,
+  length: StepLengthSchema,
+  name: Schema.String,
+  target: StepTargetSchema,
+});
+
+export type Step = typeof StepSchema.Type;
+
+export const RepeatSchema = Schema.TaggedStruct("Repeat", {
+  steps: Schema.Array(StepSchema),
+  times: Schema.Int,
+});
+
+export type Repeat = typeof RepeatSchema.Type;
+
+export const StepEntrySchema = Schema.Union([StepSchema, RepeatSchema]);
+
+export type StepEntry = typeof StepEntrySchema.Type;
+
+export const isRepeat = (entry: StepEntry): entry is Repeat =>
+  Predicate.isTagged(entry, "Repeat");
+
+export const stepsOf = (entries: readonly StepEntry[]): readonly Step[] =>
+  entries.flatMap((entry) => (isRepeat(entry) ? entry.steps : [entry]));
+
+export const expandedSteps = (entries: readonly StepEntry[]): readonly Step[] =>
+  entries.flatMap((entry) =>
+    isRepeat(entry)
+      ? Array.from(
+          { length: Math.max(entry.times, 0) },
+          () => entry.steps
+        ).flat()
+      : [entry]
+  );
+
+export const stepSeconds = (step: Step): number | undefined =>
+  Predicate.isTagged(step.length, "Time") ? step.length.seconds : undefined;
+
+const draftSessionFields = {
   day: Schema.Int.check(Schema.isBetween({ maximum: 7, minimum: 1 })),
   description: Schema.String.check(Schema.isMaxLength(600)),
   durationMinutes: Schema.Int.check(
@@ -122,14 +206,36 @@ export const PlannedSessionSchema = Schema.Struct({
   ),
   kind: SessionKindSchema,
   sport: SportSchema,
+  steps: Schema.Array(StepEntrySchema),
+  title: Schema.String,
+};
+
+export const DraftSessionSchema = Schema.Struct(draftSessionFields);
+
+export type DraftSession = typeof DraftSessionSchema.Type;
+
+export const PlannedSessionSchema = Schema.Struct({
+  ...draftSessionFields,
+  id: SessionIdSchema,
 });
 
 export type PlannedSession = typeof PlannedSessionSchema.Type;
 
-export const PlanWeekSchema = Schema.Struct({
+const weekFields = {
   focus: Schema.String.check(Schema.isMaxLength(200)),
-  sessions: Schema.Array(PlannedSessionSchema).check(Schema.isMaxLength(14)),
   week: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
+};
+
+export const DraftWeekSchema = Schema.Struct({
+  ...weekFields,
+  sessions: Schema.Array(DraftSessionSchema).check(Schema.isMaxLength(14)),
+});
+
+export type DraftWeek = typeof DraftWeekSchema.Type;
+
+export const PlanWeekSchema = Schema.Struct({
+  ...weekFields,
+  sessions: Schema.Array(PlannedSessionSchema).check(Schema.isMaxLength(14)),
 });
 
 export type PlanWeek = typeof PlanWeekSchema.Type;
@@ -155,15 +261,33 @@ export const PlanPhaseSchema = Schema.Struct({
 
 export type PlanPhase = typeof PlanPhaseSchema.Type;
 
+const phases = Schema.Array(PlanPhaseSchema).check(
+  Schema.isMinLength(1),
+  Schema.isMaxLength(8)
+);
+
+const rationale = Schema.String.check(Schema.isMaxLength(2000));
+
 export const PlanDraftSchema = Schema.Struct({
-  phases: Schema.Array(PlanPhaseSchema).check(
-    Schema.isMinLength(1),
-    Schema.isMaxLength(8)
-  ),
-  rationale: Schema.String.check(Schema.isMaxLength(2000)),
-  weeks: Schema.Array(PlanWeekSchema).check(
+  phases,
+  rationale,
+  weeks: Schema.Array(DraftWeekSchema).check(
     Schema.isMaxLength(MAX_DETAILED_WEEKS)
   ),
 });
 
 export type PlanDraft = typeof PlanDraftSchema.Type;
+
+export const IdentifiedDraftSchema = Schema.Struct({
+  phases,
+  rationale,
+  weeks: Schema.Array(PlanWeekSchema).check(
+    Schema.isMaxLength(MAX_DETAILED_WEEKS)
+  ),
+});
+
+export type IdentifiedDraft = typeof IdentifiedDraftSchema.Type;
+
+export const PlanOutlineSchema = Schema.Struct({ phases, rationale });
+
+export type PlanOutline = typeof PlanOutlineSchema.Type;

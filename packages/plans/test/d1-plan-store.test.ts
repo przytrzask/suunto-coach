@@ -8,7 +8,26 @@ import { TestClock } from "effect/testing";
 
 import { makeD1PlanStore } from "../src/d1-plan-store.js";
 import { athleteId, draft, halfMarathon, ironman } from "./fixtures.js";
-import { sqliteD1 } from "./sqlite-d1.js";
+import type { Sqlite } from "./sqlite-d1.js";
+import {
+  emptySqlite,
+  migratedSqlite,
+  migrations,
+  rollbackFor,
+  sqliteD1,
+} from "./sqlite-d1.js";
+
+const tables = (sqlite: Sqlite) =>
+  sqlite
+    .prepare(
+      "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name"
+    )
+    .all()
+    .map((row) => row.name);
+
+const planBlocksMigration = migrations.find(({ folder }) =>
+  folder.endsWith("_plan_blocks")
+);
 
 const Athlete = Schema.Literals(["a", "b"]);
 
@@ -131,5 +150,70 @@ describe("D1 plan store", () => {
         }
       }),
     { arbitrary: { runs: 150 } }
+  );
+});
+
+describe("plan blocks migration", () => {
+  it("drops old plans, and its rollback undoes it so it applies again", () => {
+    const sqlite = emptySqlite();
+    const [first] = migrations;
+
+    sqlite.exec(first?.sql ?? "");
+    sqlite.exec(
+      "INSERT INTO plans (athlete, created_at, goal, id, status) VALUES ('a', 'now', '{}', 'old', '{}')"
+    );
+    sqlite.exec(planBlocksMigration?.sql ?? "");
+
+    expect(sqlite.prepare("SELECT id FROM plans").all()).toStrictEqual([]);
+    expect(tables(sqlite)).toStrictEqual(["plan_blocks", "plans"]);
+
+    sqlite.exec(rollbackFor(planBlocksMigration?.folder ?? ""));
+    expect(tables(sqlite)).toStrictEqual(["plans"]);
+
+    sqlite.exec(planBlocksMigration?.sql ?? "");
+    expect(tables(sqlite)).toStrictEqual(["plan_blocks", "plans"]);
+  });
+});
+
+describe("D1 plan store reads", () => {
+  it.effect(
+    "reads a plan with its blocks in one batch, and lists without touching blocks",
+    () =>
+      Effect.gen(function* readsCheaply() {
+        const batches: (readonly string[])[] = [];
+        const queries: string[] = [];
+
+        const store = yield* Effect.suspend(() =>
+          makeD1PlanStore({
+            raw: Effect.succeed(
+              sqliteD1({ batches, queries, sqlite: migratedSqlite() })
+            ),
+          })
+        ).pipe(Effect.provide(SecureRandom.layerWebCrypto));
+
+        const owner = athleteId("a");
+        const record = yield* store.create(owner, halfMarathon);
+        yield* store.complete(record.id, draft);
+
+        batches.length = 0;
+        queries.length = 0;
+
+        const read = yield* store.read(owner, record.id);
+
+        expect(batches).toHaveLength(1);
+        expect(queries).toHaveLength(2);
+        expect(read?.blocks.map((block) => block.weeks)).toStrictEqual([
+          draft.weeks,
+        ]);
+
+        queries.length = 0;
+        const listed = yield* store.list(owner, 5);
+
+        expect(listed.map((plan) => plan.blocks)).toStrictEqual([[]]);
+        expect(queries.length).toBeGreaterThan(0);
+        expect(queries.some((query) => query.includes("plan_blocks"))).toBe(
+          false
+        );
+      })
   );
 });

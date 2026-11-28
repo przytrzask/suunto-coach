@@ -231,8 +231,8 @@ const weekOneView = (h: HtmlBuilder<ChatMessageType>, record: PlanRecord) =>
   PlanStatusSchema.match(record.status, {
     Failed: () => [],
     Pending: () => [],
-    Ready: ({ draft }) => {
-      const [first] = draft.weeks;
+    Ready: () => {
+      const first = record.blocks[0]?.weeks[0];
 
       return first === undefined
         ? []
@@ -308,7 +308,7 @@ const planEntryView = (h: HtmlBuilder<ChatMessageType>, record: PlanRecord) =>
             [chatCopy.planDrafting]
           ),
         ],
-        Ready: ({ draft }) => [
+        Ready: ({ phases }) => [
           h.div([h.Class(styles.bubble.coach)], [chatCopy.planReady]),
           h.div(
             [h.Class(styles.block)],
@@ -320,7 +320,7 @@ const planEntryView = (h: HtmlBuilder<ChatMessageType>, record: PlanRecord) =>
               h.dl(
                 [h.Class(styles.summary)],
                 [
-                  ...draft.phases.flatMap((phase) => [
+                  ...phases.flatMap((phase) => [
                     h.dt([], [phase.name]),
                     h.dd(
                       [],

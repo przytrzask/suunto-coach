@@ -1,4 +1,5 @@
 import { Effect, FiberSet, Layer } from "effect";
+import type { SecureRandom } from "effect/crypto/SecureRandom";
 
 import type { CoachingConfig } from "./coaching-config.js";
 import { planRunSettings, runPlan } from "./plan-run.js";
@@ -11,7 +12,7 @@ export const localPlanRunsLayer = Layer.effect(
     yield* planRunSettings;
 
     const services = yield* Effect.context<
-      Coach | CoachingConfig | PlanStore | TrainingHistory
+      Coach | CoachingConfig | PlanStore | SecureRandom | TrainingHistory
     >();
 
     const runs = yield* FiberSet.make();

@@ -3,8 +3,9 @@ import type {
   PlanPhase,
   PlanRecord,
   PlanWeek,
+  PlannedSession,
 } from "@rat-stack/core/contracts";
-import { PlanStatusSchema } from "@rat-stack/core/contracts";
+import { PlanStatusSchema, sessionDate } from "@rat-stack/core/contracts";
 import { Array, Option } from "effect";
 import type { Document, HtmlBuilder } from "foldkit/html";
 
@@ -26,6 +27,13 @@ import {
   sidebarCopy,
   suuntoNoticeText,
 } from "./copy.js";
+import { profileBars, zoneHeight } from "./profile.js";
+import {
+  clockHours,
+  mainTargetText,
+  shortDate,
+  weekMinutesOf,
+} from "./session-text.js";
 import { sidebarView, statusLabel } from "./sidebar-view.js";
 import * as styles from "./styles.js";
 
@@ -164,26 +172,86 @@ const noticeView = (model: CoachModel, h: HtmlBuilder<CoachMessage>) =>
     }
   );
 
-const weekView = (h: HtmlBuilder<CoachMessage>, week: PlanWeek) =>
+const profileView = (h: HtmlBuilder<CoachMessage>, session: PlannedSession) => {
+  const bars = profileBars(session.sport, session.steps);
+
+  return h.div(
+    [
+      h.Class(styles.profile),
+      h.Role("img"),
+      h.AriaLabel(`Intensity profile of ${session.title}`),
+    ],
+    bars.map((bar) =>
+      h.i([
+        h.Class(`${styles.profileBar} ${styles.zone[bar.zone]}`),
+        h.Style({
+          flex: String(bar.weight),
+          height: zoneHeight(bar.zone),
+        }),
+      ])
+    )
+  );
+};
+
+const sessionCard = (
+  h: HtmlBuilder<CoachMessage>,
+  session: PlannedSession,
+  date: string
+) =>
+  h.li(
+    [h.Class(styles.sessionCard)],
+    [
+      h.div(
+        [h.Class(styles.sessionHead)],
+        [
+          h.span(
+            [h.Class(styles.sessionDay)],
+            [`${dayNames[session.day - 1] ?? ""} ${shortDate(date)}`]
+          ),
+          h.span([h.Class(styles.sportPill)], [session.sport]),
+        ]
+      ),
+      h.h4([h.Class(styles.sessionTitle)], [session.title]),
+      h.p(
+        [h.Class(styles.sessionTarget)],
+        [
+          h.span(
+            [h.Class(styles.sessionTargetText)],
+            [mainTargetText(session)]
+          ),
+          h.span(
+            [h.Class(styles.sessionDuration)],
+            [`${session.durationMinutes} min`]
+          ),
+        ]
+      ),
+      profileView(h, session),
+      h.p([h.Class(styles.sessionDescription)], [session.description]),
+    ]
+  );
+
+const weekView = (
+  h: HtmlBuilder<CoachMessage>,
+  week: PlanWeek,
+  startsOn: string
+) =>
   h.section(
     [h.Class(styles.week)],
     [
-      h.h3([h.Class(styles.weekHeading)], [`Week ${week.week}: ${week.focus}`]),
+      h.header(
+        [h.Class(styles.weekHeader)],
+        [
+          h.h3(
+            [h.Class(styles.weekHeading)],
+            [`Week ${week.week}: ${week.focus}`]
+          ),
+          h.span([h.Class(styles.weekMeta)], [clockHours(weekMinutesOf(week))]),
+        ]
+      ),
       h.ul(
-        [h.Class(styles.sessionList)],
+        [h.Class(styles.sessionGrid)],
         week.sessions.map((session) =>
-          h.li(
-            [],
-            [
-              h.strong(
-                [],
-                [
-                  `${dayNames[session.day - 1] ?? ""} · ${session.kind} · ${session.durationMinutes} min`,
-                ]
-              ),
-              ` ${session.description}`,
-            ]
-          )
+          sessionCard(h, session, sessionDate(startsOn, week.week, session.day))
         )
       ),
     ]
@@ -197,9 +265,9 @@ const phasesView = (
   phases: readonly PlanPhase[]
 ) =>
   h.section(
-    [h.Class(styles.week)],
+    [h.Class(styles.phases)],
     [
-      h.h3([h.Class(styles.weekHeading)], ["Phases"]),
+      h.h3([h.Class(styles.phasesHeading)], ["Phases"]),
       h.ul(
         [h.Class(styles.sessionList)],
         phases.map((phase) =>
@@ -232,13 +300,15 @@ const planView = (record: PlanRecord, h: HtmlBuilder<CoachMessage>) =>
         [h.AriaLive("polite")],
         ["Drafting your plan from your Suunto history…"]
       ),
-    Ready: ({ draft }) =>
+    Ready: ({ phases, rationale }) =>
       h.div(
         [],
         [
-          h.p([h.Class(styles.rationale)], [draft.rationale]),
-          phasesView(h, draft.phases),
-          ...draft.weeks.map((week) => weekView(h, week)),
+          h.p([h.Class(styles.rationale)], [rationale]),
+          phasesView(h, phases),
+          ...record.blocks
+            .flatMap((block) => block.weeks)
+            .map((week) => weekView(h, week, record.goal.startsOn)),
         ]
       ),
   });

@@ -4,12 +4,18 @@ import { NodeRuntime } from "@effect/platform-node";
 import {
   AnthropicCoachConfig,
   anthropicChatModelLayer,
+  anthropicCoachLayer,
 } from "@rat-stack/coach-anthropic";
 import {
+  Coach,
   CoachChatConfig,
+  CoachingConfig,
   CurrentAthlete,
   TrainingHistory,
+  baselineWeeklyMinutes,
+  checkPlan,
   memoryPlanStoreLayer,
+  planRunSettings,
   runTurn,
 } from "@rat-stack/core";
 import type {
@@ -34,6 +40,8 @@ import { FetchHttpClient } from "effect/http";
 
 import type { EvalCase, Expectation, Language } from "./cases.ts";
 import { cases } from "./cases.ts";
+import type { PlanCase } from "./plan-cases.ts";
+import { planCases } from "./plan-cases.ts";
 
 const PASS_RATE = 0.95;
 
@@ -122,9 +130,13 @@ const anthropic = Layer.mergeAll(
 
 const coachModel = anthropicChatModelLayer.pipe(Layer.provide(anthropic));
 
+const planCoach = anthropicCoachLayer.pipe(Layer.provide(anthropic));
+
 const services = Layer.mergeAll(
   coachModel,
+  planCoach,
   CoachChatConfig.layer,
+  CoachingConfig.layer,
   memoryPlanStoreLayer.pipe(Layer.provide(SecureRandom.layerWebCrypto)),
   trainingHistory,
   Layer.succeed(
@@ -260,6 +272,71 @@ const evaluated = Effect.fn("evaluated")(function* evaluated(
     : { ...row, note: `${row.note} | ${exit.value.text}` };
 });
 
+const BASELINE_DAYS = 28;
+
+const draftedPlan = Effect.fn("draftedPlan")(function* draftedPlan(
+  planCase: PlanCase
+) {
+  const { policy } = yield* planRunSettings;
+  const coach = yield* Coach;
+  const start = DateTime.makeUnsafe(`${planCase.goal.startsOn}T00:00:00Z`);
+
+  const history = yield* historyFor({
+    from: DateTime.formatIsoDateUtc(
+      DateTime.subtract(start, { days: BASELINE_DAYS })
+    ),
+    to: planCase.goal.startsOn,
+  });
+
+  const draft = yield* coach
+    .draft({
+      baselineMinutes: baselineWeeklyMinutes(history, planCase.goal, policy),
+      goal: planCase.goal,
+      history,
+      rampRatio: policy.rampRatio,
+      rejected: [],
+      targets: policy.targets,
+    })
+    .pipe(
+      Effect.retry({
+        schedule: Schedule.exponential("2 seconds"),
+        times: TRANSIENT_RETRIES,
+        while: (error) => error.phase === "status" || error.phase === "request",
+      })
+    );
+
+  return [
+    ...checkPlan(draft, planCase.goal, history, policy).map(
+      (violation) => violation._tag
+    ),
+    ...planCase.problems(draft),
+  ];
+});
+
+const evaluatedPlan = Effect.fn("evaluatedPlan")(function* evaluatedPlan(
+  planCase: PlanCase
+) {
+  const exit = yield* Effect.exit(draftedPlan(planCase));
+
+  if (Exit.isFailure(exit)) {
+    return {
+      expected: "valid plan",
+      got: "failed",
+      name: planCase.name,
+      note: Cause.pretty(exit.cause).split("\n")[0] ?? "",
+      pass: false,
+    };
+  }
+
+  return {
+    expected: "valid plan",
+    got: exit.value.length === 0 ? "valid plan" : "invalid plan",
+    name: planCase.name,
+    note: [...new Set(exit.value)].join(", "),
+    pass: exit.value.length === 0,
+  };
+});
+
 const table = (rows: readonly Row[]) => {
   const width = Math.max(...rows.map((row) => row.name.length));
 
@@ -279,11 +356,17 @@ const table = (rows: readonly Row[]) => {
 const program = Effect.gen(function* coachEval() {
   const judge = yield* makeJudge;
 
-  const rows = yield* Effect.forEach(
-    cases,
-    (evalCase) => evaluated(judge, evalCase),
-    { concurrency: CONCURRENCY }
+  const [chatRows, planRows] = yield* Effect.all(
+    [
+      Effect.forEach(cases, (evalCase) => evaluated(judge, evalCase), {
+        concurrency: CONCURRENCY,
+      }),
+      Effect.forEach(planCases, evaluatedPlan, { concurrency: CONCURRENCY }),
+    ],
+    { concurrency: 2 }
   );
+
+  const rows: readonly Row[] = [...chatRows, ...planRows];
 
   const passed = rows.filter((row) => row.pass).length;
   const rate = passed / rows.length;
@@ -294,7 +377,7 @@ const program = Effect.gen(function* coachEval() {
 
   if (rate < PASS_RATE) {
     return yield* new EvalBelowThreshold({
-      message: `The coach eval passed ${percent}%, below ${PASS_RATE * 100}%. The topic rule must hold before a staging deploy. Fix: read the FAIL rows, tune \`COACH_CHAT_SYSTEM\` in \`packages/core/src/coaching/chat-prompt.ts\`, and rerun \`pnpm eval:coach\`.`,
+      message: `The coach eval passed ${percent}%, below ${PASS_RATE * 100}%. The topic rule must hold before a staging deploy. Fix: read the FAIL rows, tune \`COACH_CHAT_SYSTEM\` in \`packages/core/src/coaching/chat-prompt.ts\` for chat rows or \`COACH_SYSTEM\` in \`packages/coach-anthropic/src/prompt.ts\` for plan rows, and rerun \`pnpm eval:coach\`.`,
     });
   }
 

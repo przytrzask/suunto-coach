@@ -3,7 +3,12 @@ import { Context } from "effect";
 
 import type { PlanStoreUnavailable } from "./errors.js";
 import type { PlanRecord, PlanFailureReason } from "./plan-record.js";
-import type { AthleteId, PlanDraft, PlanId, TrainingGoal } from "./training.js";
+import type {
+  AthleteId,
+  IdentifiedDraft,
+  PlanId,
+  TrainingGoal,
+} from "./training.js";
 
 export class PlanStore extends Context.Service<
   PlanStore,
@@ -14,7 +19,7 @@ export class PlanStore extends Context.Service<
     ) => Effect.Effect<PlanRecord, PlanStoreUnavailable>;
     readonly complete: (
       planId: PlanId,
-      draft: PlanDraft
+      draft: IdentifiedDraft
     ) => Effect.Effect<void, PlanStoreUnavailable>;
     readonly fail: (
       planId: PlanId,

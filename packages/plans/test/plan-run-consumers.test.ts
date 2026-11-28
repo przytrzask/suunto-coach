@@ -6,7 +6,7 @@ import {
   PlanStore,
   TrainingHistory,
 } from "@rat-stack/core";
-import type { PlanDraft, PlanRecord } from "@rat-stack/core/contracts";
+import type { IdentifiedDraft, PlanRecord } from "@rat-stack/core/contracts";
 import { PlanFailureReasonSchema } from "@rat-stack/core/contracts";
 import { Effect, Layer, Ref, Schema } from "effect";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -14,7 +14,7 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import { failDeadPlan, runQueuedPlan } from "../src/plan-run-consumers.js";
 import { athleteId, halfMarathon } from "./fixtures.js";
 
-const quietDraft: PlanDraft = {
+const quietDraft: IdentifiedDraft = {
   phases: [
     {
       focus: "Easy volume",
@@ -53,7 +53,7 @@ const expected = (scenario: Scenario): Expected => {
 
 const consumerLayer = (drafts: Ref.Ref<number>) =>
   Layer.mergeAll(
-    memoryPlanStoreLayer.pipe(Layer.provide(SecureRandom.layerWebCrypto)),
+    memoryPlanStoreLayer.pipe(Layer.provideMerge(SecureRandom.layerWebCrypto)),
     Layer.succeed(
       Coach,
       Coach.of({
@@ -71,8 +71,14 @@ const consumerLayer = (drafts: Ref.Ref<number>) =>
     CoachingConfig.configLayer({
       baselineFloorMinutes: 90,
       baselineWeeks: 4,
+      heartRateMax: 1,
+      heartRateMin: 0.5,
       maxAttempts: 1,
+      powerMax: 1.5,
+      powerMin: 0.4,
       rampRatio: 0.1,
+      speedMax: 1.3,
+      speedMin: 0.5,
     })
   );
 

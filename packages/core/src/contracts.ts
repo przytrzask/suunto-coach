@@ -96,38 +96,92 @@ export {
 } from "./coaching/training-summary.js";
 
 export {
+  BlockStatusSchema,
+  PlanBlockSchema,
   PlanFailureReasonSchema,
   PlanRecordSchema,
   PlanStatusSchema,
+  firstBlock,
+  type BlockStatus,
+  type PlanBlock,
 } from "./coaching/plan-record.js";
 
 export {
   PlanViolationSchema,
+  StepProblemSchema,
   detailedWeekCount,
+  type StepProblem,
 } from "./coaching/plan-rules.js";
 
 export {
+  WireBlockSchema,
+  WirePlanDraftSchema,
+  WireSessionSchema,
+  WireStepSchema,
+  type WireBlock,
+  type WirePlanDraft,
+  type WireSession,
+  type WireStep,
+} from "./coaching/session-wire.js";
+
+export { sessionDate } from "./coaching/session-dates.js";
+
+export {
+  draftFromWire,
+  sessionFromWire,
+  sessionToWire,
+} from "./coaching/session-from-wire.js";
+
+export {
   AthleteIdSchema,
+  DraftSessionSchema,
+  DraftWeekSchema,
+  EffortLabelSchema,
+  expandedSteps,
+  isRepeat,
+  stepSeconds,
+  stepsOf,
+  IdentifiedDraftSchema,
   IsoDateSchema,
   MAX_DETAILED_WEEKS,
   MAX_GOAL_WEEKS,
   PlanDraftSchema,
   PlanIdSchema,
+  PlanOutlineSchema,
   PlanPhaseSchema,
   PlanWeekSchema,
   PlannedSessionSchema,
+  RepeatSchema,
+  SessionIdSchema,
   SessionKindSchema,
   SportSchema,
+  StepEntrySchema,
+  StepIntentSchema,
+  StepLengthSchema,
+  StepSchema,
+  StepTargetSchema,
   TrainingGoalSchema,
   TrainingHistorySchema,
   WorkoutSchema,
   type AthleteId,
+  type DraftSession,
+  type DraftWeek,
+  type EffortLabel,
+  type IdentifiedDraft,
   type PlanDraft,
   type PlanId,
+  type PlanOutline,
   type PlanPhase,
   type PlanWeek,
   type PlannedSession,
+  type Repeat,
+  type SessionId,
   type Sport,
+  type Step,
+  type StepEntry,
+  type StepIntent,
+  type StepLength,
+  type StepTarget,
   type TrainingGoal,
   type TrainingHistoryData,
   type Workout,

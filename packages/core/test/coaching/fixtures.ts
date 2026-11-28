@@ -5,11 +5,16 @@ import {
   detailedWeekCount,
   weekMinutes,
 } from "../../src/coaching/plan-rules.js";
-import { MAX_GOAL_WEEKS } from "../../src/coaching/training.js";
+import {
+  MAX_GOAL_WEEKS,
+  StepLengthSchema,
+  StepSchema,
+  StepTargetSchema,
+} from "../../src/coaching/training.js";
 import type {
+  DraftWeek,
   PlanDraft,
   PlanPhase,
-  PlanWeek,
   TrainingGoal,
   TrainingHistoryData,
 } from "../../src/coaching/training.js";
@@ -88,8 +93,27 @@ const EPOCH = DateTime.makeUnsafe("2024-01-01T00:00:00Z");
 const isoDate = (offsetDays: number) =>
   DateTime.formatIsoDateUtc(DateTime.add(EPOCH, { days: offsetDays }));
 
-export const policyFrom = (policy: typeof GeneratedPolicy.Type): PlanPolicy =>
-  policy;
+export const defaultTargets: PlanPolicy["targets"] = {
+  heartRate: { max: 1, min: 0.5 },
+  power: { max: 1.5, min: 0.4 },
+  speed: { max: 1.3, min: 0.5 },
+};
+
+export const policyFrom = (
+  policy: typeof GeneratedPolicy.Type
+): PlanPolicy => ({
+  ...policy,
+  targets: defaultTargets,
+});
+
+export const easySteps = (minutes: number) => [
+  StepSchema.make({
+    intent: "work",
+    length: StepLengthSchema.cases.Time.make({ seconds: minutes * 60 }),
+    name: "Easy",
+    target: StepTargetSchema.cases.Effort.make({ label: "easy" }),
+  }),
+];
 
 export const goalFrom = (goal: typeof GeneratedGoal.Type): TrainingGoal => ({
   daysPerWeek: goal.daysPerWeek,
@@ -125,11 +149,14 @@ const SESSION_MAX_MINUTES = 360;
 
 const SESSION_MIN_MINUTES = 5;
 
+const sessionMinutes = (minutes: number) =>
+  Math.min(SESSION_MAX_MINUTES, Math.max(SESSION_MIN_MINUTES, minutes));
+
 export const weekOf = (
   week: number,
   totalMinutes: number,
   days: number
-): PlanWeek => {
+): DraftWeek => {
   const usable = Math.max(
     1,
     Math.min(days, Math.floor(totalMinutes / SESSION_MIN_MINUTES))
@@ -143,12 +170,11 @@ export const weekOf = (
     sessions: Array.from({ length: usable }, (_, index) => ({
       day: index + 1,
       description: "Steady aerobic running",
-      durationMinutes: Math.min(
-        SESSION_MAX_MINUTES,
-        Math.max(SESSION_MIN_MINUTES, base + (index < remainder ? 1 : 0))
-      ),
+      durationMinutes: sessionMinutes(base + (index < remainder ? 1 : 0)),
       kind: "easy" as const,
       sport: "run" as const,
+      steps: easySteps(sessionMinutes(base + (index < remainder ? 1 : 0))),
+      title: "Easy run",
     })),
     week,
   };
@@ -161,7 +187,7 @@ export const conservativeDraft = (
   loads: readonly number[]
 ): PlanDraft => {
   let peak = baseline;
-  const weeks: PlanWeek[] = [];
+  const weeks: DraftWeek[] = [];
 
   for (let index = 0; index < detailedWeekCount(goal); index += 1) {
     const allowed = Math.floor(peak * (1 + policy.rampRatio));

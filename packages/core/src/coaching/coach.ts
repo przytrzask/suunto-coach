@@ -2,7 +2,7 @@ import type { Effect } from "effect";
 import { Context } from "effect";
 
 import type { CoachUnavailable } from "./errors.js";
-import type { PlanViolation } from "./plan-rules.js";
+import type { PlanViolation, TargetBounds } from "./plan-rules.js";
 import type {
   PlanDraft,
   TrainingGoal,
@@ -18,6 +18,7 @@ export class Coach extends Context.Service<
       readonly baselineMinutes: number;
       readonly rampRatio: number;
       readonly rejected: readonly PlanViolation[];
+      readonly targets: TargetBounds;
     }) => Effect.Effect<PlanDraft, CoachUnavailable>;
   }
 >()("@rat-stack/core/Coach") {}

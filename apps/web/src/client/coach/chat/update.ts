@@ -55,8 +55,8 @@ export const planSummary = (record: PlanRecord): string =>
     Failed: () =>
       `The plan for "${record.goal.title}" failed: ${failureSummary(record)}.`,
     Pending: () => `Drafting the plan for "${record.goal.title}".`,
-    Ready: ({ draft }) =>
-      `The plan for "${record.goal.title}" is ready with phases ${draft.phases
+    Ready: ({ phases }) =>
+      `The plan for "${record.goal.title}" is ready with phases ${phases
         .map(
           (phase) => `${phase.name} (weeks ${phase.fromWeek}-${phase.toWeek})`
         )

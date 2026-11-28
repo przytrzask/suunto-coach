@@ -1,8 +1,17 @@
-import type { PlanDraft, TrainingGoal } from "@rat-stack/core/contracts";
-import { AthleteIdSchema } from "@rat-stack/core/contracts";
+import type { IdentifiedDraft, TrainingGoal } from "@rat-stack/core/contracts";
+import {
+  AthleteIdSchema,
+  RepeatSchema,
+  SessionIdSchema,
+  StepLengthSchema,
+  StepSchema,
+  StepTargetSchema,
+} from "@rat-stack/core/contracts";
 import { Schema } from "effect";
 
 export const athleteId = Schema.decodeSync(AthleteIdSchema);
+
+const sessionId = Schema.decodeSync(SessionIdSchema);
 
 export const halfMarathon: TrainingGoal = {
   daysPerWeek: 4,
@@ -23,7 +32,7 @@ export const ironman: TrainingGoal = {
   weeks: 37,
 };
 
-export const draft: PlanDraft = {
+export const draft: IdentifiedDraft = {
   phases: [
     {
       focus: "Aerobic base",
@@ -49,15 +58,52 @@ export const draft: PlanDraft = {
           day: 2,
           description: "Easy 40' Z2",
           durationMinutes: 40,
+          id: sessionId("6f1c2a3b-4d5e-4f60-8a71-92b3c4d5e6f7"),
           kind: "easy",
           sport: "run",
+          steps: [
+            StepSchema.make({
+              intent: "work",
+              length: StepLengthSchema.cases.Time.make({ seconds: 2400 }),
+              name: "Z2",
+              target: StepTargetSchema.cases.HeartRate.make({
+                high: 0.75,
+                low: 0.65,
+              }),
+            }),
+          ],
+          title: "Easy run",
         },
         {
           day: 6,
           description: "Long run, last 10' steady",
           durationMinutes: 75,
+          id: sessionId("0a1b2c3d-4e5f-4a6b-9c7d-8e9f0a1b2c3d"),
           kind: "long",
           sport: "run",
+          steps: [
+            StepSchema.make({
+              intent: "work",
+              length: StepLengthSchema.cases.Time.make({ seconds: 3900 }),
+              name: "Long",
+              target: StepTargetSchema.cases.Effort.make({ label: "easy" }),
+            }),
+            RepeatSchema.make({
+              steps: [
+                StepSchema.make({
+                  intent: "work",
+                  length: StepLengthSchema.cases.Distance.make({ meters: 400 }),
+                  name: "Steady",
+                  target: StepTargetSchema.cases.Speed.make({
+                    high: 0.9,
+                    low: 0.85,
+                  }),
+                }),
+              ],
+              times: 2,
+            }),
+          ],
+          title: "Long run",
         },
       ],
       week: 1,
