@@ -100,7 +100,10 @@ const planAdapters = Layer.mergeAll(
   scriptedModelLayer,
   Layer.succeed(
     Coach,
-    Coach.of({ draft: () => Effect.die("backend tests never draft a plan") })
+    Coach.of({
+      detailBlock: () => Effect.die("backend tests never detail a block"),
+      draft: () => Effect.die("backend tests never draft a plan"),
+    })
   ),
   Layer.succeed(PlanRuns, PlanRuns.of({ start: () => Effect.void })),
   workoutFilesLayer

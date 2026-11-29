@@ -11,16 +11,20 @@ import {
   CoachChatConfig,
   CoachingConfig,
   CurrentAthlete,
+  PlanStore,
   TrainingHistory,
   baselineWeeklyMinutes,
+  checkBlock,
   checkPlan,
   memoryPlanStoreLayer,
   planRunSettings,
+  recentWeeklyMinutes,
   runTurn,
 } from "@rat-stack/core";
 import type {
   CoachReply,
   CoachTurnInput,
+  PlanId,
   Workout,
 } from "@rat-stack/core/contracts";
 import { AthleteIdSchema } from "@rat-stack/core/contracts";
@@ -38,6 +42,13 @@ import { AiError, LanguageModel } from "effect/ai";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import { FetchHttpClient } from "effect/http";
 
+import type { BlockCase } from "./block-cases.ts";
+import {
+  blockCases,
+  blockGoal,
+  blockPhases,
+  previousBlock,
+} from "./block-cases.ts";
 import type { EvalCase, Expectation, Language } from "./cases.ts";
 import { cases } from "./cases.ts";
 import type { PlanCase } from "./plan-cases.ts";
@@ -86,10 +97,17 @@ interface Row {
 const languageOf = (text: string): Language =>
   POLISH_LETTERS.test(text) ? "pl" : "en";
 
-const describeExpectation = (expect: Expectation) =>
-  "judge" in expect
-    ? "judge"
-    : `${expect.kind}${expect.language === undefined ? "" : ` ${expect.language}`}`;
+const describeExpectation = (expect: Expectation) => {
+  if ("judge" in expect) {
+    return "judge";
+  }
+
+  if ("card" in expect) {
+    return expect.card;
+  }
+
+  return `${expect.kind}${expect.language === undefined ? "" : ` ${expect.language}`}`;
+};
 
 const historyFor = (window: { readonly from: string; readonly to: string }) =>
   Effect.sync(() => {
@@ -204,13 +222,30 @@ const judged = Effect.fn("judged")(function* judged(
   return value;
 });
 
+const cardProblems = (reply: CoachReply, activePlan: PlanId) => {
+  const { block } = reply;
+
+  if (block?._tag !== "NextBlockCard") {
+    return ["no NextBlockCard"];
+  }
+
+  return block.planId === activePlan ? [] : [`card for plan ${block.planId}`];
+};
+
 const graded = Effect.fn("graded")(function* graded(
   judge: LanguageModel.LanguageModel,
   evalCase: EvalCase,
-  reply: CoachReply
+  reply: CoachReply,
+  activePlan: PlanId
 ) {
   const { expect } = evalCase;
   const got = shown(reply);
+
+  if ("card" in expect) {
+    const problems = cardProblems(reply, activePlan);
+
+    return { got, note: problems.join(", "), pass: problems.length === 0 };
+  }
 
   if ("judge" in expect) {
     const verdict = yield* judged(judge, evalCase, expect.judge, reply).pipe(
@@ -240,6 +275,7 @@ const graded = Effect.fn("graded")(function* graded(
 
 const evaluated = Effect.fn("evaluated")(function* evaluated(
   judge: LanguageModel.LanguageModel,
+  activePlan: PlanId,
   evalCase: EvalCase
 ) {
   const expected = describeExpectation(evalCase.expect);
@@ -264,7 +300,7 @@ const evaluated = Effect.fn("evaluated")(function* evaluated(
     };
   }
 
-  const grade = yield* graded(judge, evalCase, exit.value);
+  const grade = yield* graded(judge, evalCase, exit.value, activePlan);
   const row: Row = { expected, name: evalCase.name, ...grade };
 
   return grade.pass
@@ -337,6 +373,93 @@ const evaluatedPlan = Effect.fn("evaluatedPlan")(function* evaluatedPlan(
   };
 });
 
+const BLOCK_TODAY = "2027-02-01";
+
+const detailedBlock = Effect.fn("detailedBlock")(function* detailedBlock(
+  blockCase: BlockCase
+) {
+  const { policy } = yield* planRunSettings;
+  const coach = yield* Coach;
+  const today = DateTime.makeUnsafe(`${BLOCK_TODAY}T00:00:00Z`);
+
+  const history = yield* historyFor({
+    from: DateTime.formatIsoDateUtc(
+      DateTime.subtract(today, { days: BASELINE_DAYS })
+    ),
+    to: BLOCK_TODAY,
+  });
+
+  const recentMinutes = recentWeeklyMinutes(history, BLOCK_TODAY, policy);
+  const block = { block: 2, fromWeek: 5, phase: "Build", toWeek: 8 };
+
+  const weeks = yield* coach
+    .detailBlock({
+      block,
+      checkIn: blockCase.checkIn,
+      goal: blockGoal,
+      history,
+      phases: blockPhases,
+      previousWeeks: previousBlock,
+      rampRatio: policy.rampRatio,
+      recentMinutes,
+      rejected: [],
+      targets: policy.targets,
+    })
+    .pipe(
+      Effect.retry({
+        schedule: Schedule.exponential("2 seconds"),
+        times: TRANSIENT_RETRIES,
+        while: (error) => error.phase === "status" || error.phase === "request",
+      })
+    );
+
+  return [
+    ...checkBlock(weeks, block, blockGoal, recentMinutes, policy).map(
+      (violation) => violation._tag
+    ),
+    ...blockCase.problems(weeks, recentMinutes),
+  ];
+});
+
+const evaluatedBlock = Effect.fn("evaluatedBlock")(function* evaluatedBlock(
+  blockCase: BlockCase
+) {
+  const exit = yield* Effect.exit(detailedBlock(blockCase));
+
+  if (Exit.isFailure(exit)) {
+    return {
+      expected: "valid block",
+      got: "failed",
+      name: blockCase.name,
+      note: Cause.pretty(exit.cause).split("\n")[0] ?? "",
+      pass: false,
+    };
+  }
+
+  return {
+    expected: "valid block",
+    got: exit.value.length === 0 ? "valid block" : "invalid block",
+    name: blockCase.name,
+    note: [...new Set(exit.value)].join(", "),
+    pass: exit.value.length === 0,
+  };
+});
+
+const seedActivePlan = Effect.gen(function* seedActivePlan() {
+  const athlete = yield* CurrentAthlete;
+  const store = yield* PlanStore;
+  const record = yield* store.create(athlete, blockGoal);
+
+  yield* store.complete(record.id, {
+    phases: blockPhases,
+    rationale: "Base first, then threshold work, then a short taper.",
+    weeks: previousBlock,
+  });
+  yield* store.activate(athlete, record.id);
+
+  return record.id;
+});
+
 const table = (rows: readonly Row[]) => {
   const width = Math.max(...rows.map((row) => row.name.length));
 
@@ -355,18 +478,24 @@ const table = (rows: readonly Row[]) => {
 
 const program = Effect.gen(function* coachEval() {
   const judge = yield* makeJudge;
+  const activePlan = yield* seedActivePlan;
 
-  const [chatRows, planRows] = yield* Effect.all(
+  const [chatRows, planRows, blockRows] = yield* Effect.all(
     [
-      Effect.forEach(cases, (evalCase) => evaluated(judge, evalCase), {
+      Effect.forEach(
+        cases,
+        (evalCase) => evaluated(judge, activePlan, evalCase),
+        { concurrency: CONCURRENCY }
+      ),
+      Effect.forEach(planCases, evaluatedPlan, { concurrency: CONCURRENCY }),
+      Effect.forEach(blockCases, evaluatedBlock, {
         concurrency: CONCURRENCY,
       }),
-      Effect.forEach(planCases, evaluatedPlan, { concurrency: CONCURRENCY }),
     ],
-    { concurrency: 2 }
+    { concurrency: 3 }
   );
 
-  const rows: readonly Row[] = [...chatRows, ...planRows];
+  const rows: readonly Row[] = [...chatRows, ...planRows, ...blockRows];
 
   const passed = rows.filter((row) => row.pass).length;
   const rate = passed / rows.length;
@@ -377,7 +506,7 @@ const program = Effect.gen(function* coachEval() {
 
   if (rate < PASS_RATE) {
     return yield* new EvalBelowThreshold({
-      message: `The coach eval passed ${percent}%, below ${PASS_RATE * 100}%. The topic rule must hold before a staging deploy. Fix: read the FAIL rows, tune \`COACH_CHAT_SYSTEM\` in \`packages/core/src/coaching/chat-prompt.ts\` for chat rows or \`COACH_SYSTEM\` in \`packages/coach-anthropic/src/prompt.ts\` for plan rows, and rerun \`pnpm eval:coach\`.`,
+      message: `The coach eval passed ${percent}%, below ${PASS_RATE * 100}%. The topic rule must hold before a staging deploy. Fix: read the FAIL rows, tune \`COACH_CHAT_SYSTEM\` in \`packages/core/src/coaching/chat-prompt.ts\` for chat rows or \`COACH_SYSTEM\` in \`packages/coach-anthropic/src/prompt.ts\` for plan rows or \`BLOCK_SYSTEM\` there for block rows, and rerun \`pnpm eval:coach\`.`,
     });
   }
 

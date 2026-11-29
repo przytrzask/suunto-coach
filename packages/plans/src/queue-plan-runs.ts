@@ -5,7 +5,7 @@ import * as RuntimeContext from "alchemy/RuntimeContext";
 import { Effect, Layer, Schema, Stream } from "effect";
 
 import type { PlanRunMessage } from "./plan-run-message.js";
-import { PlanRunMessageSchema } from "./plan-run-message.js";
+import { PlanRunMessageSchema, messageFor } from "./plan-run-message.js";
 
 export const PlanRunsQueue = Cloudflare.Queues.Queue("plan-runs");
 
@@ -33,35 +33,45 @@ export const queuePlanRunsLayer = Layer.effect(
     const queue = yield* PlanRunsQueue;
     const writer = yield* Cloudflare.Queues.WriteQueue(queue);
 
-    const markUnqueued = (planId: PlanRunMessage["planId"]) =>
-      store
-        .fail(planId, PlanFailureReasonSchema.cases.CoachUnavailable.make({}))
-        .pipe(
-          Effect.catchTag("PlanStoreUnavailable", (unavailable) =>
-            Effect.logError("Unqueued plan could not be marked failed", {
-              failure: unavailable._tag,
-              planId,
-            })
-          )
-        );
+    const markUnqueued = (message: PlanRunMessage) =>
+      PlanRunMessageSchema.match(message, {
+        FirstDraft: ({ planId }) =>
+          store.fail(
+            planId,
+            PlanFailureReasonSchema.cases.CoachUnavailable.make({})
+          ),
+        NextBlock: ({ block, planId }) =>
+          store.failBlock(
+            planId,
+            block,
+            PlanFailureReasonSchema.cases.CoachUnavailable.make({})
+          ),
+      }).pipe(
+        Effect.catchTag("PlanStoreUnavailable", (unavailable) =>
+          Effect.logError("Unqueued plan run could not be marked failed", {
+            failure: unavailable._tag,
+            planId: message.planId,
+          })
+        )
+      );
 
     return PlanRuns.of({
-      start: (record) =>
-        Schema.encodeEffect(PlanRunMessageSchema)({
-          athlete: record.athlete,
-          planId: record.id,
-        }).pipe(
+      start: (job) => {
+        const message = messageFor(job);
+
+        return Schema.encodeEffect(PlanRunMessageSchema)(message).pipe(
           Effect.flatMap((body) => writer.send(body)),
           Effect.provide(RuntimeContext.RuntimeContext.phantom),
           Effect.matchEffect({
             onFailure: (failure) =>
               Effect.logError("Plan run could not be queued", {
                 failure: failure._tag,
-                planId: record.id,
-              }).pipe(Effect.andThen(markUnqueued(record.id))),
+                planId: message.planId,
+              }).pipe(Effect.andThen(markUnqueued(message))),
             onSuccess: () => Effect.void,
           })
-        ),
+        );
+      },
     });
   })
 ).pipe(Layer.provide(Cloudflare.Queues.WriteQueueBinding));

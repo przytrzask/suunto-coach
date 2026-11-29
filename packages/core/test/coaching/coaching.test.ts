@@ -14,8 +14,9 @@ import {
   trainingSummary,
 } from "../../src/coaching/coaching.js";
 import { memoryPlanStoreLayer } from "../../src/coaching/memory-plan-store.js";
+import type { PlanJob } from "../../src/coaching/plan-job.js";
+import { PlanJobSchema } from "../../src/coaching/plan-job.js";
 import { identifyDraft } from "../../src/coaching/plan-machine.js";
-import type { PlanRecord } from "../../src/coaching/plan-record.js";
 import { PlanStatusSchema } from "../../src/coaching/plan-record.js";
 import {
   CurrentAthlete,
@@ -139,12 +140,12 @@ const chatLayer = (prompts: Ref.Ref<readonly Prompt.Prompt[]>) =>
   );
 
 const harness = Effect.fn("harness")(function* harness(connected: boolean) {
-  const started = yield* Ref.make<readonly PlanRecord[]>([]);
+  const started = yield* Ref.make<readonly PlanJob[]>([]);
 
   const runs = Layer.succeed(
     PlanRuns,
     PlanRuns.of({
-      start: (record) => Ref.update(started, (all) => [...all, record]),
+      start: (job) => Ref.update(started, (all) => [...all, job]),
     })
   );
 
@@ -208,7 +209,9 @@ describe("coaching capabilities", () => {
       expect(record.goal).toStrictEqual(goal);
       expect(reread).toStrictEqual(record);
       expect(plans).toStrictEqual([record]);
-      expect(yield* Ref.get(started)).toStrictEqual([record]);
+      expect(yield* Ref.get(started)).toStrictEqual([
+        PlanJobSchema.cases.FirstDraft.make({ record }),
+      ]);
     })
   );
 

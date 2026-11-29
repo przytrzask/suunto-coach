@@ -82,7 +82,19 @@ export {
 
 export { exportPlan, planFileCapabilities } from "./coaching/export-plan.js";
 
-export { activatePlan } from "./coaching/plan-blocks.js";
+export { activatePlan, requestNextBlock } from "./coaching/plan-blocks.js";
+
+export {
+  blockMachine,
+  blockOutcome,
+  recentWeeklyMinutes,
+  runBlockMachine,
+  type BlockOutcome,
+} from "./coaching/block-machine.js";
+
+export { PlanJobSchema, type PlanJob } from "./coaching/plan-job.js";
+
+export type { BlockRequest } from "./coaching/coach.js";
 
 export {
   identifyDraft,
@@ -94,6 +106,7 @@ export {
 
 export {
   baselineWeeklyMinutes,
+  checkBlock,
   checkPlan,
   sessionViolations,
   TargetBoundsSchema,
@@ -111,12 +124,19 @@ export { CoachingConfig } from "./coaching/coaching-config.js";
 
 export { localPlanRunsLayer } from "./coaching/local-plan-runs.js";
 
-export { planRunSettings, runPlan } from "./coaching/plan-run.js";
+export {
+  pendingBlock,
+  planRunSettings,
+  runBlock,
+  runPlan,
+} from "./coaching/plan-run.js";
 
 export { memoryPlanStoreLayer } from "./coaching/memory-plan-store.js";
 
 export {
   CoachUnavailable,
+  NoBlockLeft,
+  PlanNotActive,
   PlanNotReady,
   PlanRejected,
   PlanStoreUnavailable,

@@ -157,6 +157,33 @@ const blockView = (
             ? datePickView(h, chat, label)
             : [h.div([h.Class(styles.blockLabel)], [label])],
         GoalCard: ({ goal }) => goalCardView(h, goal, live),
+        NextBlockCard: ({ checkIn, planId }) => [
+          h.div([h.Class(styles.blockLabel)], ["Your check-in"]),
+          h.p([h.Class(styles.checkIn)], [checkIn.summary]),
+          h.div(
+            [h.Class(styles.row)],
+            [
+              h.button(
+                [
+                  h.Type("button"),
+                  h.Class(styles.button.primary),
+                  h.Disabled(!live),
+                  h.OnClick(ChatMessage.ClickedPlanBlock({ checkIn, planId })),
+                ],
+                ["Plan next block"]
+              ),
+              h.button(
+                [
+                  h.Type("button"),
+                  h.Class(styles.button.secondary),
+                  h.Disabled(!live),
+                  h.OnClick(ChatMessage.ClickedChange()),
+                ],
+                ["Change something"]
+              ),
+            ]
+          ),
+        ],
         NumberPick: ({ label, max, min, suggested }) => {
           const value = live ? chat.stepper : suggested;
 

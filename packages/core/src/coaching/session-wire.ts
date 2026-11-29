@@ -58,3 +58,11 @@ export const WirePlanDraftSchema = Schema.Struct({
 });
 
 export type WirePlanDraft = typeof WirePlanDraftSchema.Type;
+
+export const WireBlockDraftSchema = Schema.Struct({
+  weeks: Schema.Array(WireWeekSchema).check(
+    Schema.isMaxLength(MAX_DETAILED_WEEKS)
+  ),
+});
+
+export type WireBlockDraft = typeof WireBlockDraftSchema.Type;

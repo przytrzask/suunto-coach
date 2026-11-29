@@ -152,3 +152,11 @@ export const activationCopy = {
     "Starting this plan makes it your active plan; the plan you follow now goes back to drafts.",
   starting: "Starting…",
 };
+
+export const blockCopy = {
+  failed: (fromWeek: number, toWeek: number) =>
+    `Weeks ${fromWeek}–${toWeek} could not be planned.`,
+  planNext: "Plan next block",
+  planning: (fromWeek: number, toWeek: number, phase: string) =>
+    `Planning weeks ${fromWeek}–${toWeek}${phase === "" ? "" : ` (${phase})`} from your check-in and recent training…`,
+};

@@ -47,6 +47,8 @@ const activeIds = (sqlite: Sqlite, athlete: string) =>
 
 const Athlete = Schema.Literals(["a", "b"]);
 
+const BlockNumber = Schema.Literals([2, 3]);
+
 const PlanRef = Schema.Int.check(Schema.isBetween({ maximum: 7, minimum: 0 }));
 
 const CommandSchema = Schema.Union([
@@ -56,6 +58,13 @@ const CommandSchema = Schema.Union([
   }),
   Schema.TaggedStruct("Complete", { plan: PlanRef }),
   Schema.TaggedStruct("Activate", { athlete: Athlete, plan: PlanRef }),
+  Schema.TaggedStruct("AddBlock", {
+    athlete: Athlete,
+    block: BlockNumber,
+    plan: PlanRef,
+  }),
+  Schema.TaggedStruct("CompleteBlock", { block: BlockNumber, plan: PlanRef }),
+  Schema.TaggedStruct("FailBlock", { block: BlockNumber, plan: PlanRef }),
   Schema.TaggedStruct("Fail", {
     plan: PlanRef,
     reason: Schema.Literals(["CoachUnavailable", "TrainingHistoryUnavailable"]),
@@ -93,12 +102,34 @@ const apply = (subject: Subject, command: Command) =>
             .activate(athleteId(athlete), planId)
             .pipe(Effect.as("activated"));
     },
+    AddBlock: ({ athlete, block, plan }) => {
+      const planId = pick(subject, plan);
+
+      return planId === undefined
+        ? Effect.succeed("skipped")
+        : subject.store
+            .addBlock(athleteId(athlete), planId, {
+              block,
+              checkIn: { summary: `Check-in for block ${block}` },
+              phase: "Base",
+            })
+            .pipe(Effect.as("added"));
+    },
     Complete: ({ plan }) => {
       const planId = pick(subject, plan);
 
       return planId === undefined
         ? Effect.succeed("skipped")
         : subject.store.complete(planId, draft).pipe(Effect.as("completed"));
+    },
+    CompleteBlock: ({ block, plan }) => {
+      const planId = pick(subject, plan);
+
+      return planId === undefined
+        ? Effect.succeed("skipped")
+        : subject.store
+            .completeBlock(planId, block, draft.weeks)
+            .pipe(Effect.as("completed block"));
     },
     Create: ({ athlete, goal }) =>
       subject.store
@@ -117,6 +148,19 @@ const apply = (subject: Subject, command: Command) =>
         : subject.store
             .fail(planId, PlanFailureReasonSchema.cases[reason].make({}))
             .pipe(Effect.as("failed"));
+    },
+    FailBlock: ({ block, plan }) => {
+      const planId = pick(subject, plan);
+
+      return planId === undefined
+        ? Effect.succeed("skipped")
+        : subject.store
+            .failBlock(
+              planId,
+              block,
+              PlanFailureReasonSchema.cases.CoachUnavailable.make({})
+            )
+            .pipe(Effect.as("failed block"));
     },
     List: ({ athlete, limit }) =>
       subject.store.list(athleteId(athlete), limit).pipe(
@@ -180,7 +224,7 @@ describe("D1 plan store", () => {
           );
         }
       }),
-    { arbitrary: { runs: 150 } }
+    { arbitrary: { runs: 1000 } }
   );
 });
 

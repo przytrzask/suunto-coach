@@ -1,6 +1,7 @@
 import { Schema } from "effect";
 
-import { IsoDateSchema, TrainingGoalSchema } from "./training.js";
+import { CheckInSchema } from "./plan-record.js";
+import { IsoDateSchema, PlanIdSchema, TrainingGoalSchema } from "./training.js";
 
 export const CHAT_TEXT_MAX = 2000;
 
@@ -38,11 +39,17 @@ export const GoalCardBlockSchema = Schema.TaggedStruct("GoalCard", {
   goal: TrainingGoalSchema,
 });
 
+export const NextBlockCardBlockSchema = Schema.TaggedStruct("NextBlockCard", {
+  checkIn: CheckInSchema,
+  planId: PlanIdSchema,
+});
+
 export const CoachBlockSchema = Schema.Union([
   ChoicesBlockSchema,
   DatePickBlockSchema,
   NumberPickBlockSchema,
   GoalCardBlockSchema,
+  NextBlockCardBlockSchema,
 ]);
 
 export type CoachBlock = typeof CoachBlockSchema.Type;

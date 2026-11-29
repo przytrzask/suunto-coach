@@ -342,6 +342,27 @@ describe("coach page", () => {
     );
   });
 
+  test("asks the coach for the next block of the active plan", () => {
+    scene(
+      { update, view },
+      given({
+        ...connected,
+        pane: Pane.Plan({ planId: ready.id }),
+        plans: [{ ...readWithBlocks, role: "active" }],
+      }),
+      click(role("button", { name: "Plan next block" })),
+      expect(role("textbox", { name: "Message the coach" })).toExist(),
+      expect(text('Let\'s plan the next block of "Half marathon".')).toExist(),
+      Command.resolve(
+        SendTurn,
+        ChatMessage.ReceivedReply({
+          reply: { kind: "answer", text: "How did the last block feel?" },
+        })
+      ),
+      expect(text("How did the last block feel?")).toExist()
+    );
+  });
+
   test("starts a fresh chat from the new chat button", () => {
     scene(
       { update, view },

@@ -6,6 +6,8 @@ import { CoachReplySchema, CoachTurnInputSchema } from "./coaching/chat.js";
 import {
   ChatLimitReached,
   CoachUnavailable,
+  NoBlockLeft,
+  PlanNotActive,
   PlanNotReady,
   PlanStoreUnavailable,
   SignInLinkInvalid,
@@ -17,7 +19,7 @@ import {
   UnknownPlan,
   UnknownSession,
 } from "./coaching/errors.js";
-import { PlanRecordSchema } from "./coaching/plan-record.js";
+import { CheckInSchema, PlanRecordSchema } from "./coaching/plan-record.js";
 import {
   SUMMARY_MAX_WEEKS,
   TrainingSummarySchema,
@@ -45,6 +47,8 @@ export const inspectFileContract = defineContract("inspectFile", {
 export {
   ChatLimitReached,
   CoachUnavailable,
+  NoBlockLeft,
+  PlanNotActive,
   PlanNotReady,
   PlanRejected,
   PlanStoreUnavailable,
@@ -93,6 +97,7 @@ export {
   CoachTurnInputSchema,
   DatePickBlockSchema,
   GoalCardBlockSchema,
+  NextBlockCardBlockSchema,
   NumberPickBlockSchema,
   TRANSCRIPT_MAX_ENTRIES,
   TranscriptSchema,
@@ -113,6 +118,8 @@ export {
 
 export {
   BlockStatusSchema,
+  CHECK_IN_MAX,
+  CheckInSchema,
   PlanBlockSchema,
   PlanFailureReasonSchema,
   PlanRecordSchema,
@@ -120,6 +127,7 @@ export {
   PlanStatusSchema,
   firstBlock,
   type BlockStatus,
+  type CheckIn,
   type PlanBlock,
   type PlanRole,
 } from "./coaching/plan-record.js";
@@ -132,11 +140,13 @@ export {
 } from "./coaching/plan-rules.js";
 
 export {
+  WireBlockDraftSchema,
   WireBlockSchema,
   WirePlanDraftSchema,
   WireSessionSchema,
   WireStepSchema,
   type WireBlock,
+  type WireBlockDraft,
   type WirePlanDraft,
   type WireSession,
   type WireStep,
@@ -145,6 +155,13 @@ export {
 export { datedSessions, sessionDate } from "./coaching/session-dates.js";
 
 export {
+  blockInProgress,
+  nextBlock,
+  type BlockRange,
+} from "./coaching/next-block.js";
+
+export {
+  blockFromWire,
   draftFromWire,
   sessionFromWire,
   sessionToWire,
@@ -269,6 +286,22 @@ export const activatePlanContract = defineContract("activatePlan", {
     "Make one ready plan the athlete's active plan; the plan that was active becomes a draft",
   failure: Schema.Union([UnknownPlan, PlanNotReady, PlanStoreUnavailable]),
   input: Schema.Struct({ planId: PlanIdSchema }),
+  output: PlanRecordSchema,
+});
+
+export const requestNextBlockContract = defineContract("requestNextBlock", {
+  annotations: { openWorld: true },
+  description:
+    "Start detailing the next block (at most 4 weeks, inside one phase) of the athlete's active plan from their check-in and recent Suunto training",
+  failure: Schema.Union([
+    UnknownPlan,
+    PlanNotReady,
+    PlanNotActive,
+    NoBlockLeft,
+    SuuntoNotConnected,
+    PlanStoreUnavailable,
+  ]),
+  input: Schema.Struct({ checkIn: CheckInSchema, planId: PlanIdSchema }),
   output: PlanRecordSchema,
 });
 
@@ -403,6 +436,7 @@ export const coachingContracts = [
   readPlanContract,
   listPlansContract,
   activatePlanContract,
+  requestNextBlockContract,
   suuntoStatusContract,
   trainingSummaryContract,
   coachTurnContract,

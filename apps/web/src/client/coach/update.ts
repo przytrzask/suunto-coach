@@ -7,6 +7,7 @@ import type {
 import {
   AccountStatusSchema,
   PlanStatusSchema,
+  blockInProgress,
 } from "@rat-stack/core/contracts";
 import { Option } from "effect";
 import { Update } from "foldkit";
@@ -21,6 +22,7 @@ import * as Chat from "./chat/update.js";
 import type { CoachClient } from "./coach-client.js";
 import {
   ActivatePlan,
+  RequestNextBlock,
   LoadAccount,
   LoadPlans,
   LoadStatus,
@@ -106,6 +108,9 @@ const foldChat = Update.foldChild({
     ConfirmedGoal:
       ({ goal }) =>
       (model) => ({ commands: [RequestPlan({ goal })], model }),
+    ConfirmedNextBlock:
+      ({ checkIn, planId }) =>
+      (model) => ({ commands: [RequestNextBlock({ checkIn, planId })], model }),
     SelectedPlan:
       ({ planId }) =>
       (model) =>
@@ -139,18 +144,22 @@ const withActive = (
   );
 
 const pollWhilePending = (record: PlanRecord) =>
-  PlanStatusSchema.guards.Pending(record.status)
+  PlanStatusSchema.guards.Pending(record.status) ||
+  blockInProgress(record.blocks)
     ? [PollPlan({ planId: record.id })]
     : [];
 
-const followPlan = (record: PlanRecord): CoachStep =>
+const followPlan = (record: PlanRecord, announce: boolean): CoachStep =>
   Update.combine([
     (model: CoachModel): Return => ({
       commands: pollWhilePending(record),
       model: { ...model, plans: upsert(model.plans, record) },
     }),
-    chatStep((chat) => Chat.planChanged(chat, record)),
+    chatStep((chat) => Chat.planChanged(chat, record, announce)),
   ]);
+
+const nextBlockPrompt = (model: CoachModel, planId: PlanId) =>
+  `Let's plan the next block of "${model.plans.find((plan) => plan.id === planId)?.goal.title ?? "my plan"}".`;
 
 const loadedAccount = (model: CoachModel, status: AccountStatus): Return => {
   if (AccountStatusSchema.guards.SignedOut(status)) {
@@ -195,6 +204,12 @@ export const update = (model: CoachModel, message: CoachMessage): Return =>
             pane: Pane.Chat(),
           }),
     ClickedPlan: ({ planId }) => showPlan(model, planId),
+    ClickedPlanNextBlock: ({ planId }) =>
+      chatStep((chat) => Chat.ask(chat, nextBlockPrompt(model, planId)))({
+        ...model,
+        drawerOpen: false,
+        pane: Pane.Chat(),
+      }),
     ClickedStartPlan: ({ planId }) =>
       Activation.guards.Starting(model.activation)
         ? { model }
@@ -235,13 +250,15 @@ export const update = (model: CoachModel, message: CoachMessage): Return =>
             connection: Connection.Connected(),
           })
         : { model: { ...model, connection: Connection.Disconnected() } },
-    PolledPlan: ({ record }) => followPlan(record)(model),
+    PolledPlan: ({ record }) => followPlan(record, false)(model),
     RefusedActivation: ({ message: refusal, planId }) => ({
       model: {
         ...model,
         activation: Activation.Refused({ message: refusal, planId }),
       },
     }),
+    RefusedBlock: ({ message: refusal }) =>
+      chatStep((chat) => Chat.planRefused(chat, refusal))(model),
     RefusedLink: ({ message: refusal }) =>
       whenSignedOut(model, (account) => ({
         model: {
@@ -255,7 +272,16 @@ export const update = (model: CoachModel, message: CoachMessage): Return =>
       })),
     RefusedPlan: ({ message: refusal }) =>
       chatStep((chat) => Chat.planRefused(chat, refusal))(model),
-    RequestedPlan: ({ record }) => followPlan(record)(model),
+    RequestedBlock: ({ record }) =>
+      followPlan(
+        record,
+        false
+      )({
+        ...model,
+        drawerOpen: false,
+        pane: Pane.Plan({ planId: record.id }),
+      }),
+    RequestedPlan: ({ record }) => followPlan(record, true)(model),
     SentLink: ({ email, expiresInMinutes }) => ({
       model: {
         ...model,

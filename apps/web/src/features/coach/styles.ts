@@ -241,6 +241,10 @@ export const blockInactive = `${block} opacity-55`;
 
 export const blockLabel = "text-[0.8125rem] font-medium";
 
+export const checkIn = "my-1.5 text-sm text-muted-foreground";
+
+export const blockNotice = "my-5 rounded-lg border px-4 py-3 text-sm";
+
 export const choices = "flex flex-wrap gap-2";
 
 export const row = "flex flex-wrap items-center gap-2";

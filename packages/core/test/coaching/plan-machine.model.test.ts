@@ -108,6 +108,7 @@ const run = Effect.fn("runScenario")(function* runScenario(scenario: Scenario) {
   const calls = yield* Ref.make<readonly (readonly PlanViolation[])[]>([]);
 
   const coach = Coach.of({
+    detailBlock: () => Effect.die("the plan machine never details a block"),
     draft: (request) =>
       Ref.modify(calls, (seen) => [
         seen.length,

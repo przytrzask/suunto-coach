@@ -6,7 +6,10 @@ import type {
   PlannedSession,
 } from "@rat-stack/core/contracts";
 import {
+  BlockStatusSchema,
   PlanStatusSchema,
+  blockInProgress,
+  nextBlock,
   planDownloadPath,
   sessionDate,
   sessionFilePath,
@@ -28,6 +31,7 @@ import { signInNoticeView, signedOutView } from "./account-view.js";
 import { chatView } from "./chat-view.js";
 import {
   activationCopy,
+  blockCopy,
   chatCopy,
   dayNames,
   downloadCopy,
@@ -339,6 +343,52 @@ const downloadView = (h: HtmlBuilder<CoachMessage>, record: PlanRecord) =>
       )
     : h.empty;
 
+const upcomingBlock = (record: PlanRecord) =>
+  PlanStatusSchema.guards.Ready(record.status) && record.blocks.length > 0
+    ? Option.fromNullishOr(
+        nextBlock({ ...record, phases: record.status.phases })
+      )
+    : Option.none();
+
+const canPlanNextBlock = (record: PlanRecord) =>
+  Option.isSome(upcomingBlock(record)) && !blockInProgress(record.blocks);
+
+const blockStateView = (record: PlanRecord, h: HtmlBuilder<CoachMessage>) =>
+  Option.match(
+    Option.all([
+      upcomingBlock(record),
+      Option.fromNullishOr(record.blocks.at(-1)),
+    ]),
+    {
+      onNone: () => h.empty,
+      onSome: ([range, last]) =>
+        last.block === range.block
+          ? BlockStatusSchema.match(last.status, {
+              Failed: ({ reason }) =>
+                h.div(
+                  [h.Role("alert"), h.Class(styles.blockNotice)],
+                  [
+                    h.p([], [blockCopy.failed(range.fromWeek, range.toWeek)]),
+                    ...failureText(reason).map((line) => h.p([], [line])),
+                  ]
+                ),
+              Pending: () =>
+                h.p(
+                  [h.AriaLive("polite"), h.Class(styles.blockNotice)],
+                  [
+                    blockCopy.planning(
+                      range.fromWeek,
+                      range.toWeek,
+                      range.phase
+                    ),
+                  ]
+                ),
+              Ready: () => h.empty,
+            })
+          : h.empty,
+    }
+  );
+
 const activationRefusal = (model: CoachModel, record: PlanRecord) =>
   Activation.guards.Refused(model.activation) &&
   model.activation.planId === record.id
@@ -355,7 +405,22 @@ const activationView = (
   }
 
   if (record.role === "active") {
-    return h.p([h.Class(styles.planActionsNote)], [activationCopy.activeNote]);
+    return h.div(
+      [h.Class(styles.planActions)],
+      [
+        canPlanNextBlock(record)
+          ? h.button(
+              [
+                h.Type("button"),
+                h.Class(styles.button.secondary),
+                h.OnClick(Message.ClickedPlanNextBlock({ planId: record.id })),
+              ],
+              [blockCopy.planNext]
+            )
+          : h.empty,
+        h.span([h.Class(styles.planActionsNote)], [activationCopy.activeNote]),
+      ]
+    );
   }
 
   const starting =
@@ -406,6 +471,7 @@ const planView = (record: PlanRecord, h: HtmlBuilder<CoachMessage>) =>
           ...record.blocks
             .flatMap((block) => block.weeks)
             .map((week) => weekView(h, record.id, week, record.goal.startsOn)),
+          blockStateView(record, h),
         ]
       ),
   });

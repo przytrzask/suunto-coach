@@ -37,10 +37,24 @@ export const BlockStatusSchema = Schema.TaggedUnion({
 
 export type BlockStatus = typeof BlockStatusSchema.Type;
 
+export const CHECK_IN_MAX = 1000;
+
+export const CheckInSchema = Schema.Struct({
+  summary: Schema.NonEmptyString.check(
+    Schema.isMaxLength(CHECK_IN_MAX)
+  ).annotate({
+    description:
+      "What the athlete said about the last block: how it felt, missed sessions, changes to fitness, health, or schedule",
+  }),
+});
+
+export type CheckIn = typeof CheckInSchema.Type;
+
 export const PlanBlockSchema = Schema.Struct({
   block: Schema.Int.check(
     Schema.isBetween({ maximum: MAX_GOAL_WEEKS, minimum: 1 })
   ),
+  checkIn: Schema.optionalKey(CheckInSchema),
   phase: Schema.String.check(Schema.isMaxLength(40)),
   status: BlockStatusSchema,
   weeks: Schema.Array(PlanWeekSchema).check(

@@ -2,12 +2,14 @@ import { Match } from "effect";
 
 import type {
   WireBlock,
+  WireBlockDraft,
   WirePlanDraft,
   WireSession,
   WireStep,
 } from "./session-wire.js";
 import type {
   DraftSession,
+  DraftWeek,
   PlanDraft,
   Step,
   StepEntry,
@@ -76,6 +78,12 @@ export const draftFromWire = (wire: WirePlanDraft): PlanDraft => ({
     sessions: week.sessions.map(sessionFromWire),
   })),
 });
+
+export const blockFromWire = (wire: WireBlockDraft): readonly DraftWeek[] =>
+  wire.weeks.map((week) => ({
+    ...week,
+    sessions: week.sessions.map(sessionFromWire),
+  }));
 
 const lengthToWire = (
   length: StepLength

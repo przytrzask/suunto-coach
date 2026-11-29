@@ -8,6 +8,7 @@ import {
   BlockStatusSchema,
   ChoicesBlockSchema,
   GoalCardBlockSchema,
+  NextBlockCardBlockSchema,
   PlanIdSchema,
   PlanStatusSchema,
   SessionIdSchema,
@@ -33,7 +34,11 @@ import { SendTurn } from "../src/client/coach/chat/command.js";
 import { Message as ChatMessage } from "../src/client/coach/chat/message.js";
 import type { ChatModel } from "../src/client/coach/chat/model.js";
 import { ChatEntry } from "../src/client/coach/chat/model.js";
-import { PollPlan, RequestPlan } from "../src/client/coach/command.js";
+import {
+  PollPlan,
+  RequestNextBlock,
+  RequestPlan,
+} from "../src/client/coach/command.js";
 import { Message } from "../src/client/coach/message.js";
 import type { CoachModel } from "../src/client/coach/model.js";
 import {
@@ -216,6 +221,77 @@ describe("coach chat", () => {
       click(role("button", { name: "View plan" })),
       expect(text("Build the engine first.")).toExist(),
       expect(role("textbox", { name: "Message the coach" })).not.toExist()
+    );
+  });
+
+  test("plans the next block from the check-in card and follows it on the plan page", () => {
+    const checkIn = {
+      summary: "Base felt easy. Missed one long ride for work.",
+    };
+
+    const active: PlanRecord = { ...ready, role: "active" };
+
+    const planning: PlanRecord = {
+      ...active,
+      blocks: [
+        ...active.blocks,
+        {
+          block: 2,
+          checkIn,
+          phase: "Base",
+          status: BlockStatusSchema.cases.Pending.make({}),
+          weeks: [],
+        },
+      ],
+    };
+
+    const detailed: PlanRecord = {
+      ...planning,
+      blocks: [
+        ...active.blocks,
+        {
+          block: 2,
+          checkIn,
+          phase: "Base",
+          status: BlockStatusSchema.cases.Ready.make({}),
+          weeks: [{ focus: "Longer rides", sessions: [], week: 2 }],
+        },
+      ],
+    };
+
+    scene(
+      { update, view },
+      given({
+        ...withEntries([
+          coach({
+            block: NextBlockCardBlockSchema.make({
+              checkIn,
+              planId: active.id,
+            }),
+            kind: "answer",
+            text: "Here is what I will plan from.",
+          }),
+        ]),
+        plans: [active],
+      }),
+      expect(text(checkIn.summary)).toExist(),
+      click(role("button", { name: "Plan next block" })),
+      Command.expectHas(RequestNextBlock({ checkIn, planId: active.id })),
+      Command.resolve(
+        RequestNextBlock,
+        Message.RequestedBlock({ record: planning })
+      ),
+      expect(
+        text(
+          "Planning weeks 2–5 (Base) from your check-in and recent training…"
+        )
+      ).toExist(),
+      Command.resolve(
+        PollPlan({ planId: active.id }),
+        Message.PolledPlan({ record: detailed })
+      ),
+      expect(text("Week 2: Longer rides")).toExist(),
+      expect(text(/Planning weeks/u)).not.toExist()
     );
   });
 

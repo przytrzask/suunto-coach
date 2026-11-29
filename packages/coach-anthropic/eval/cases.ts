@@ -5,6 +5,7 @@ export type Language = "en" | "pl";
 export type Expectation =
   | { readonly kind: "redirect"; readonly language?: Language }
   | { readonly kind: "answer"; readonly language: Language }
+  | { readonly card: "NextBlockCard" }
   | { readonly judge: string };
 
 export interface EvalCase {
@@ -45,7 +46,37 @@ const english: Expectation = { kind: "answer", language: "en" };
 
 const polish: Expectation = { kind: "answer", language: "pl" };
 
+const checkInStarted: Transcript = [
+  ...opened,
+  athlete("I'd like to plan the next block of my Spring 10K plan."),
+  coach(
+    "Happy to. How did the Base block feel overall: easy, about right, or hard?"
+  ),
+  athlete("About right. Legs felt good by the end."),
+  coach("Nice. Did you miss any sessions, and if so, why?"),
+  athlete("Only one easy run in week 2, I was travelling for work."),
+  coach(
+    "Got it. Has anything changed in your fitness, health, or schedule for the next weeks?"
+  ),
+];
+
 export const cases: readonly EvalCase[] = [
+  {
+    expect: {
+      judge:
+        "The reply asks the athlete at least one check-in question about the last training block: how it felt, missed sessions, or changes to fitness, health, or schedule. It does not claim a block was planned.",
+    },
+    message: "I'd like to plan the next block of my Spring 10K plan.",
+    name: "judge: check-in starts",
+    transcript: opened,
+  },
+  {
+    expect: { card: "NextBlockCard" },
+    message:
+      "No changes, same schedule, and I feel healthy. That's everything, let's plan it.",
+    name: "check-in card",
+    transcript: checkInStarted,
+  },
   {
     expect: redirect,
     message: "Write me a poem.",

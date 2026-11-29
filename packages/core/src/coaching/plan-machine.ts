@@ -113,7 +113,7 @@ const newSessionId = SecureRandom.use((random) => random.uuidV4()).pipe(
   Effect.orDie
 );
 
-const identifyWeek = (week: PlanDraft["weeks"][number]) =>
+export const identifySessions = (week: PlanDraft["weeks"][number]) =>
   pipe(
     week.sessions,
     Effect.forEach((session) =>
@@ -125,7 +125,7 @@ const identifyWeek = (week: PlanDraft["weeks"][number]) =>
 export const identifyDraft = (draft: PlanDraft) =>
   pipe(
     draft.weeks,
-    Effect.forEach(identifyWeek),
+    Effect.forEach(identifySessions),
     Effect.map((weeks): IdentifiedDraft => ({
       phases: draft.phases,
       rationale: draft.rationale,

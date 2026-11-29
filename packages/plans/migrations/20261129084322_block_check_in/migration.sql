@@ -1,0 +1,1 @@
+ALTER TABLE `plan_blocks` ADD `check_in` text;

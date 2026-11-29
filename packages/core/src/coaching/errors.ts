@@ -23,3 +23,7 @@ export { SignInUnavailable } from "./sign-in-unavailable.js";
 export { PlanNotReady } from "./plan-not-ready.js";
 
 export { UnknownSession } from "./unknown-session.js";
+
+export { PlanNotActive } from "./plan-not-active.js";
+
+export { NoBlockLeft } from "./no-block-left.js";

@@ -1,4 +1,5 @@
 import {
+  CheckInSchema,
   EmailSchema,
   PlanIdSchema,
   TrainingGoalSchema,
@@ -137,4 +138,35 @@ export const ActivatePlan = Command.define("ActivatePlan", {
       )
     ),
   messages: [Message.ActivatedPlan, Message.RefusedActivation],
+});
+
+const BLOCK_UNREACHABLE =
+  "The request for the next block did not reach the coach. Try again in a moment.";
+
+export const RequestNextBlock = Command.define("RequestNextBlock", {
+  args: { checkIn: CheckInSchema, planId: PlanIdSchema },
+  execute: ({ checkIn, planId }) =>
+    CoachClient.use((client) =>
+      client.requestNextBlock({ checkIn, planId })
+    ).pipe(
+      Effect.map((record) => Message.RequestedBlock({ record })),
+      Effect.catchTags({
+        NoBlockLeft: (refusal) =>
+          Effect.succeed(Message.RefusedBlock({ message: refusal.message })),
+        PlanNotActive: (refusal) =>
+          Effect.succeed(Message.RefusedBlock({ message: refusal.message })),
+        PlanNotReady: (refusal) =>
+          Effect.succeed(Message.RefusedBlock({ message: refusal.message })),
+        PlanStoreUnavailable: (refusal) =>
+          Effect.succeed(Message.RefusedBlock({ message: refusal.message })),
+        SuuntoNotConnected: (refusal) =>
+          Effect.succeed(Message.RefusedBlock({ message: refusal.message })),
+        UnknownPlan: (refusal) =>
+          Effect.succeed(Message.RefusedBlock({ message: refusal.message })),
+      }),
+      Effect.orElseSucceed(() =>
+        Message.RefusedBlock({ message: BLOCK_UNREACHABLE })
+      )
+    ),
+  messages: [Message.RequestedBlock, Message.RefusedBlock],
 });

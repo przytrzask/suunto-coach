@@ -144,7 +144,7 @@ export const trainingDays = (week: DraftWeek) =>
 
 export const baselineWeeklyMinutes = (
   history: TrainingHistoryData,
-  goal: TrainingGoal,
+  goal: Pick<TrainingGoal, "startsOn">,
   policy: PlanPolicy
 ) => {
   const end = dayNumber(goal.startsOn);
@@ -350,39 +350,35 @@ export const sessionViolations = (
   ...durationViolations(session, week),
 ];
 
-export const checkPlan = (
-  draft: PlanDraft,
-  goal: TrainingGoal,
-  history: TrainingHistoryData,
+const weekViolations = (
+  weeks: readonly DraftWeek[],
+  expected: { readonly fromWeek: number; readonly toWeek: number },
+  daysPerWeek: number,
+  baseline: number,
   policy: PlanPolicy
-): readonly PlanViolation[] => {
+): PlanViolation[] => {
   const violations: PlanViolation[] = [];
+  const expectedWeeks = expected.toWeek - expected.fromWeek + 1;
 
-  const expectedWeeks = detailedWeekCount(goal);
-
-  if (draft.weeks.length !== expectedWeeks) {
+  if (weeks.length !== expectedWeeks) {
     violations.push(
-      WrongWeekCount.make({
-        expected: expectedWeeks,
-        received: draft.weeks.length,
-      })
+      WrongWeekCount.make({ expected: expectedWeeks, received: weeks.length })
     );
   }
 
-  const baseline = baselineWeeklyMinutes(history, goal, policy);
   let peak = baseline;
 
-  for (const [index, week] of draft.weeks.entries()) {
-    if (week.week !== index + 1) {
+  for (const [index, week] of weeks.entries()) {
+    if (week.week !== expected.fromWeek + index) {
       violations.push(WeeksOutOfOrder.make({ week: week.week }));
     }
 
     const days = trainingDays(week);
 
-    if (days > goal.daysPerWeek) {
+    if (days > daysPerWeek) {
       violations.push(
         TooManyTrainingDays.make({
-          allowed: goal.daysPerWeek,
+          allowed: daysPerWeek,
           received: days,
           week: week.week,
         })
@@ -407,10 +403,38 @@ export const checkPlan = (
 
   return [
     ...violations,
-    ...draft.weeks.flatMap((week) =>
+    ...weeks.flatMap((week) =>
       week.sessions.flatMap((session) =>
         sessionViolations(session, week.week, policy)
       )
+    ),
+  ];
+};
+
+export const checkBlock = (
+  weeks: readonly DraftWeek[],
+  block: { readonly fromWeek: number; readonly toWeek: number },
+  goal: TrainingGoal,
+  recentMinutes: number,
+  policy: PlanPolicy
+): readonly PlanViolation[] =>
+  weekViolations(weeks, block, goal.daysPerWeek, recentMinutes, policy);
+
+export const checkPlan = (
+  draft: PlanDraft,
+  goal: TrainingGoal,
+  history: TrainingHistoryData,
+  policy: PlanPolicy
+): readonly PlanViolation[] => {
+  const baseline = baselineWeeklyMinutes(history, goal, policy);
+
+  return [
+    ...weekViolations(
+      draft.weeks,
+      { fromWeek: 1, toWeek: detailedWeekCount(goal) },
+      goal.daysPerWeek,
+      baseline,
+      policy
     ),
     ...phaseViolations(draft.phases, goal, baseline, policy),
   ];

@@ -9,6 +9,7 @@ import {
   CHAT_TEXT_MAX,
   DatePickBlockSchema,
   GoalCardBlockSchema,
+  NextBlockCardBlockSchema,
   NumberPickBlockSchema,
   PlanFailureReasonSchema,
   PlanStatusSchema,
@@ -111,11 +112,16 @@ export const restart = (model: ChatModel): ChatStepReturn =>
 
 export const planChanged = (
   model: ChatModel,
-  record: PlanRecord
+  record: PlanRecord,
+  announce: boolean
 ): ChatStepReturn => {
   const known = model.entries.some(
     (entry) => ChatEntry.guards.Plan(entry) && entry.record.id === record.id
   );
+
+  if (!known && !announce) {
+    return { model };
+  }
 
   return {
     model: {
@@ -143,6 +149,11 @@ const isNumberPick = Schema.is(NumberPickBlockSchema);
 const isDatePick = Schema.is(DatePickBlockSchema);
 
 const isGoalCard = Schema.is(GoalCardBlockSchema);
+
+const isNextBlockCard = Schema.is(NextBlockCardBlockSchema);
+
+export const ask = (model: ChatModel, text: string): ChatStepReturn =>
+  say(model, text);
 
 const withReply = (model: ChatModel, block: CoachBlock | undefined) => {
   if (block !== undefined && isNumberPick(block)) {
@@ -202,6 +213,19 @@ export const update = (model: ChatModel, message: ChatMessage): ChatReturn =>
           }
         : { model },
     ClickedNewChat: () => restart(model),
+    ClickedPlanBlock: ({ checkIn, planId }) =>
+      Option.isSome(Option.filter(liveBlock(model), isNextBlockCard))
+        ? {
+            model: {
+              ...model,
+              entries: [
+                ...model.entries,
+                ChatEntry.Athlete({ text: "Plan next block" }),
+              ],
+            },
+            outMessage: OutMessage.ConfirmedNextBlock({ checkIn, planId }),
+          }
+        : { model },
     ClickedRetry: () =>
       Turn.match(model.turn, {
         Failed: ({ retry }) => send(model, retry),

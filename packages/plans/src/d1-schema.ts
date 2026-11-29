@@ -30,6 +30,7 @@ export const PlanBlocks = sqliteTable(
   {
     athlete: text("athlete").notNull(),
     block: integer("block").notNull(),
+    checkIn: text("check_in"),
     phase: text("phase").notNull(),
     planId: text("plan_id").notNull(),
     status: text("status").notNull(),
