@@ -10,7 +10,7 @@ import type { CoachModel } from "../../client/coach/model.js";
 import { Connection, Pane } from "../../client/coach/model.js";
 import { coachMood } from "../../client/coach/mood.js";
 import { signedInRow } from "./account-view.js";
-import { moodLabel, sidebarCopy } from "./copy.js";
+import { activationCopy, moodLabel, sidebarCopy } from "./copy.js";
 import { mascotView } from "./mascot.js";
 import * as styles from "./styles.js";
 
@@ -18,12 +18,15 @@ export const statusLabel = (plan: PlanRecord) =>
   PlanStatusSchema.match(plan.status, {
     Failed: () => "Failed",
     Pending: () => "Drafting",
-    Ready: () => "Ready",
+    Ready: () => (plan.role === "active" ? activationCopy.active : "Ready"),
   });
 
-const byNewest = Order.mapInput(
-  Order.flip(Order.String),
-  (plan: PlanRecord) => plan.createdAt
+const activeFirstThenNewest = Order.combine(
+  Order.mapInput(
+    Order.flip(Order.Boolean),
+    (plan: PlanRecord) => plan.role === "active"
+  ),
+  Order.mapInput(Order.flip(Order.String), (plan: PlanRecord) => plan.createdAt)
 );
 
 const isPlanShown = (model: CoachModel, plan: PlanRecord) =>
@@ -144,7 +147,7 @@ export const sidebarView = (
             ? h.p([h.Class(styles.sidebarEmpty)], [sidebarCopy.noPlans])
             : h.ul(
                 [h.Class(styles.planList)],
-                Array.sort(model.plans, byNewest).map((plan) =>
+                Array.sort(model.plans, activeFirstThenNewest).map((plan) =>
                   planItem(model, plan, h)
                 )
               ),

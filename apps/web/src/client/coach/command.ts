@@ -109,3 +109,32 @@ export const RequestSignInLink = Command.define("RequestSignInLink", {
     ),
   messages: [Message.SentLink, Message.RefusedLink],
 });
+
+const ACTIVATE_UNREACHABLE =
+  "Starting the plan did not reach the coach. Try again in a moment.";
+
+export const ActivatePlan = Command.define("ActivatePlan", {
+  args: { planId: PlanIdSchema },
+  execute: ({ planId }) =>
+    CoachClient.use((client) => client.activatePlan({ planId })).pipe(
+      Effect.map((record) => Message.ActivatedPlan({ record })),
+      Effect.catchTags({
+        PlanNotReady: (refusal) =>
+          Effect.succeed(
+            Message.RefusedActivation({ message: refusal.message, planId })
+          ),
+        PlanStoreUnavailable: (refusal) =>
+          Effect.succeed(
+            Message.RefusedActivation({ message: refusal.message, planId })
+          ),
+        UnknownPlan: (refusal) =>
+          Effect.succeed(
+            Message.RefusedActivation({ message: refusal.message, planId })
+          ),
+      }),
+      Effect.orElseSucceed(() =>
+        Message.RefusedActivation({ message: ACTIVATE_UNREACHABLE, planId })
+      )
+    ),
+  messages: [Message.ActivatedPlan, Message.RefusedActivation],
+});

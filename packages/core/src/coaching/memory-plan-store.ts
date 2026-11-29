@@ -26,6 +26,23 @@ export const memoryPlanStoreLayer = Layer.effect(
       );
 
     return PlanStore.of({
+      activate: (athlete, planId) =>
+        Ref.update(plans, (all) =>
+          all.some(
+            (record) => record.athlete === athlete && record.id === planId
+          )
+            ? all.map((record) => {
+                if (record.athlete !== athlete) {
+                  return record;
+                }
+
+                return {
+                  ...record,
+                  role: record.id === planId ? "active" : "draft",
+                };
+              })
+            : all
+        ),
       complete: (planId, draft) =>
         update(
           planId,
@@ -54,6 +71,7 @@ export const memoryPlanStoreLayer = Layer.effect(
             createdAt,
             goal,
             id,
+            role: "draft",
             status: PlanStatusSchema.cases.Pending.make({}),
           };
 

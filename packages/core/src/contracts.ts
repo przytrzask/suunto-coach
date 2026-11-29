@@ -116,10 +116,12 @@ export {
   PlanBlockSchema,
   PlanFailureReasonSchema,
   PlanRecordSchema,
+  PlanRoleSchema,
   PlanStatusSchema,
   firstBlock,
   type BlockStatus,
   type PlanBlock,
+  type PlanRole,
 } from "./coaching/plan-record.js";
 
 export {
@@ -261,6 +263,15 @@ export const exportPlanContract = defineContract("exportPlan", {
   output: WorkoutFileSchema,
 });
 
+export const activatePlanContract = defineContract("activatePlan", {
+  annotations: { idempotent: true },
+  description:
+    "Make one ready plan the athlete's active plan; the plan that was active becomes a draft",
+  failure: Schema.Union([UnknownPlan, PlanNotReady, PlanStoreUnavailable]),
+  input: Schema.Struct({ planId: PlanIdSchema }),
+  output: PlanRecordSchema,
+});
+
 export const suuntoStatusContract = defineContract("suuntoStatus", {
   annotations: { idempotent: true, readOnly: true },
   description: "Report whether a Suunto account is connected",
@@ -391,6 +402,7 @@ export const coachingContracts = [
   requestPlanContract,
   readPlanContract,
   listPlansContract,
+  activatePlanContract,
   suuntoStatusContract,
   trainingSummaryContract,
   coachTurnContract,

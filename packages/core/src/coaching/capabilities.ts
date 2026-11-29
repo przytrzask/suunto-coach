@@ -6,11 +6,13 @@ import {
   suuntoStatus,
   trainingSummary,
 } from "./coaching.js";
+import { activatePlan } from "./plan-blocks.js";
 
 export const coachingCapabilities = [
   requestPlan,
   readPlan,
   listPlans,
+  activatePlan,
   suuntoStatus,
   trainingSummary,
   coachTurn,

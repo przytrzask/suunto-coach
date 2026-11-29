@@ -7,7 +7,7 @@ export const PLAN_TIMEOUT = 240_000;
 
 const MAX_TURNS = 6;
 
-const GOAL =
+export const HALF_MARATHON_GOAL =
   "I want to run a half marathon on 11 April 2027. I can train 4 days a week, starting Monday 4 January 2027. Please put that in a goal card.";
 
 const NUDGE = "Yes, that is all. Please show me the goal card now.";
@@ -49,11 +49,11 @@ const converseUntilGoalCard = async (
 };
 
 // @effect-diagnostics-next-line asyncFunction:off -- the e2e runner drives the browser through Promises.
-export const chatToPlan = async (screen: Screen) => {
+export const chatToPlan = async (screen: Screen, goal = HALF_MARATHON_GOAL) => {
   await expect(
     screen.getByRole("textbox", { name: "Message the coach" })
   ).toBeEnabled({ timeout: REPLY_TIMEOUT });
-  await say(screen, GOAL);
+  await say(screen, goal);
   await converseUntilGoalCard(screen, MAX_TURNS);
 
   const createPlan = screen.getByRole("button", { name: "Create plan" }).last();

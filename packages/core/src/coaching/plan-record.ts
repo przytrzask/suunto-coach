@@ -50,12 +50,20 @@ export const PlanBlockSchema = Schema.Struct({
 
 export type PlanBlock = typeof PlanBlockSchema.Type;
 
+export const PlanRoleSchema = Schema.Literals(["draft", "active"]).annotate({
+  description:
+    "Which plan the athlete follows: at most one active plan; every other plan is a draft",
+});
+
+export type PlanRole = typeof PlanRoleSchema.Type;
+
 export const PlanRecordSchema = Schema.Struct({
   athlete: AthleteIdSchema,
   blocks: Schema.Array(PlanBlockSchema),
   createdAt: Schema.String,
   goal: TrainingGoalSchema,
   id: PlanIdSchema,
+  role: PlanRoleSchema,
   status: PlanStatusSchema,
 });
 

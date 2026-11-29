@@ -19,6 +19,7 @@ import type { CoachMessage } from "../../client/coach/message.js";
 import type { CoachModel } from "../../client/coach/model.js";
 import {
   Account,
+  Activation,
   Connection,
   DISCONNECT_URL,
   Pane,
@@ -26,6 +27,7 @@ import {
 import { signInNoticeView, signedOutView } from "./account-view.js";
 import { chatView } from "./chat-view.js";
 import {
+  activationCopy,
   chatCopy,
   dayNames,
   downloadCopy,
@@ -322,7 +324,11 @@ const downloadView = (h: HtmlBuilder<CoachMessage>, record: PlanRecord) =>
         [
           h.a(
             [
-              h.Class(styles.button.primary),
+              h.Class(
+                record.role === "active"
+                  ? styles.button.primary
+                  : styles.button.secondary
+              ),
               h.Href(planDownloadPath(record.id)),
               h.Download(""),
             ],
@@ -332,6 +338,51 @@ const downloadView = (h: HtmlBuilder<CoachMessage>, record: PlanRecord) =>
         ]
       )
     : h.empty;
+
+const activationRefusal = (model: CoachModel, record: PlanRecord) =>
+  Activation.guards.Refused(model.activation) &&
+  model.activation.planId === record.id
+    ? Option.some(model.activation.message)
+    : Option.none();
+
+const activationView = (
+  model: CoachModel,
+  record: PlanRecord,
+  h: HtmlBuilder<CoachMessage>
+) => {
+  if (!PlanStatusSchema.guards.Ready(record.status)) {
+    return h.empty;
+  }
+
+  if (record.role === "active") {
+    return h.p([h.Class(styles.planActionsNote)], [activationCopy.activeNote]);
+  }
+
+  const starting =
+    Activation.guards.Starting(model.activation) &&
+    model.activation.planId === record.id;
+
+  return h.div(
+    [h.Class(styles.planActions)],
+    [
+      h.button(
+        [
+          h.Type("button"),
+          h.Class(styles.button.primary),
+          h.Disabled(starting),
+          h.OnClick(Message.ClickedStartPlan({ planId: record.id })),
+        ],
+        [starting ? activationCopy.starting : activationCopy.start]
+      ),
+      h.span([h.Class(styles.planActionsNote)], [activationCopy.startNote]),
+      Option.match(activationRefusal(model, record), {
+        onNone: () => h.empty,
+        onSome: (refusal) =>
+          h.p([h.Role("alert"), h.Class(styles.refusal)], [refusal]),
+      }),
+    ]
+  );
+};
 
 const planView = (record: PlanRecord, h: HtmlBuilder<CoachMessage>) =>
   PlanStatusSchema.match(record.status, {
@@ -366,7 +417,11 @@ const shownPlan = (model: CoachModel) =>
       )
     : Option.none();
 
-const planPaneView = (record: PlanRecord, h: HtmlBuilder<CoachMessage>) =>
+const planPaneView = (
+  model: CoachModel,
+  record: PlanRecord,
+  h: HtmlBuilder<CoachMessage>
+) =>
   h.article(
     [h.Class(styles.planPane)],
     [
@@ -377,6 +432,7 @@ const planPaneView = (record: PlanRecord, h: HtmlBuilder<CoachMessage>) =>
           `${record.goal.weeks} weeks from ${record.goal.startsOn} · ${statusLabel(record)}`,
         ]
       ),
+      activationView(model, record, h),
       planView(record, h),
     ]
   );
@@ -395,7 +451,7 @@ const mainPaneView = (model: CoachModel, h: HtmlBuilder<CoachMessage>) =>
   Option.match(shownPlan(model), {
     onNone: () => chatPaneView(model, h),
     onSome: (record) =>
-      h.div([h.Class(styles.thread)], [planPaneView(record, h)]),
+      h.div([h.Class(styles.thread)], [planPaneView(model, record, h)]),
   });
 
 const topbarView = (model: CoachModel, h: HtmlBuilder<CoachMessage>) =>

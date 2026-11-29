@@ -73,8 +73,15 @@ export const DISCONNECT_DIALOG_ID = "disconnect-suunto";
 
 export const DISCONNECT_URL = "/suunto/disconnect";
 
+export const Activation = defineTaggedUnion({
+  Idle: {},
+  Refused: { message: Schema.String, planId: PlanIdSchema },
+  Starting: { planId: PlanIdSchema },
+});
+
 export const Model = Schema.Struct({
   account: Account,
+  activation: Activation,
   chat: Chat.Model,
   connectUrl: Schema.String,
   connection: Connection,
@@ -90,6 +97,7 @@ export type CoachModel = typeof Model.Type;
 
 export const initialModel = (flags: CoachPageFlags): CoachModel => ({
   account: Account.Checking(),
+  activation: Activation.Idle(),
   chat: Chat.init(flags.today),
   connectUrl: flags.connectUrl,
   connection: Connection.Checking(),

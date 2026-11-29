@@ -34,7 +34,7 @@ import { describe, test } from "vitest";
 import { SendTurn } from "../src/client/coach/chat/command.js";
 import { Message as ChatMessage } from "../src/client/coach/chat/message.js";
 import { ChatEntry, Turn } from "../src/client/coach/chat/model.js";
-import { ReadPlan } from "../src/client/coach/command.js";
+import { ActivatePlan, ReadPlan } from "../src/client/coach/command.js";
 import { Message } from "../src/client/coach/message.js";
 import type { CoachModel } from "../src/client/coach/model.js";
 import {
@@ -82,6 +82,7 @@ const pending: PlanRecord = {
   createdAt: "2026-11-05T10:00:00.000Z",
   goal,
   id: pendingId,
+  role: "draft",
   status: Pending.make({}),
 };
 
@@ -282,6 +283,62 @@ describe("coach page", () => {
       given({ ...connected, plans: [older, ready] }),
       expect(first(all.selector("nav li"))).toContainText("Half marathon"),
       expect(last(all.selector("nav li"))).toContainText("Autumn 10k")
+    );
+  });
+
+  test("starts a ready draft and sends the plan that was active back to drafts", () => {
+    const followed = {
+      ...ready,
+      createdAt: "2026-10-01T10:00:00.000Z",
+      goal: { ...goal, title: "Autumn 10k" },
+      id: Schema.decodeSync(PlanIdSchema)(
+        "1f8fad5b-d9cb-469f-a165-70867728950e"
+      ),
+      role: "active" as const,
+    };
+
+    scene(
+      { update, view },
+      given({
+        ...connected,
+        pane: Pane.Plan({ planId: ready.id }),
+        plans: [followed, readWithBlocks],
+      }),
+      expect(first(all.selector("nav li"))).toContainText("Autumn 10k"),
+      click(role("button", { name: "Start this plan" })),
+      expect(role("button", { name: "Starting…" })).toBeDisabled(),
+      Command.resolve(
+        ActivatePlan({ planId: ready.id }),
+        Message.ActivatedPlan({
+          record: { ...readWithBlocks, role: "active" },
+        })
+      ),
+      expect(role("button", { name: "Start this plan" })).not.toExist(),
+      expect(text(/This is the plan you follow/u)).toExist(),
+      expect(first(all.selector("nav li"))).toContainText("Half marathon"),
+      expect(first(all.selector("nav li"))).toContainText("Active"),
+      expect(last(all.selector("nav li"))).toContainText("Ready")
+    );
+  });
+
+  test("explains why a plan could not start and lets the athlete try again", () => {
+    scene(
+      { update, view },
+      given({
+        ...connected,
+        pane: Pane.Plan({ planId: ready.id }),
+        plans: [readWithBlocks],
+      }),
+      click(role("button", { name: "Start this plan" })),
+      Command.resolve(
+        ActivatePlan({ planId: ready.id }),
+        Message.RefusedActivation({
+          message: "Plans could not be read or saved. Try again in a moment.",
+          planId: ready.id,
+        })
+      ),
+      expect(role("alert")).toContainText("Try again in a moment."),
+      expect(role("button", { name: "Start this plan" })).toBeEnabled()
     );
   });
 

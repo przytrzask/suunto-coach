@@ -10,10 +10,12 @@ import { defineMessageUnion } from "foldkit/message";
 import { Message as ChatMessage } from "./chat/message.js";
 
 export const Message = defineMessageUnion({
+  ActivatedPlan: { record: PlanRecordSchema },
   ClickedChat: {},
   ClickedDisconnect: {},
   ClickedNewChat: {},
   ClickedPlan: { planId: PlanIdSchema },
+  ClickedStartPlan: { planId: PlanIdSchema },
   ClickedUseDifferentEmail: {},
   ClosedDrawer: {},
   FailedAccount: {},
@@ -27,6 +29,7 @@ export const Message = defineMessageUnion({
   LoadedPlans: { plans: Schema.Array(PlanRecordSchema) },
   LoadedStatus: { connected: Schema.Boolean },
   PolledPlan: { record: PlanRecordSchema },
+  RefusedActivation: { message: Schema.String, planId: PlanIdSchema },
   RefusedLink: { message: Schema.String },
   RefusedPlan: { message: Schema.String },
   RequestedPlan: { record: PlanRecordSchema },

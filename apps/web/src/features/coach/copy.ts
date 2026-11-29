@@ -142,3 +142,13 @@ export const downloadCopy = {
   sessionLabel: (title: string, date: string) =>
     `Download ${title} on ${date} as a FIT workout`,
 };
+
+export const activationCopy = {
+  active: "Active",
+  activeNote:
+    "This is the plan you follow. Its sessions are the ones to load on your watch.",
+  start: "Start this plan",
+  startNote:
+    "Starting this plan makes it your active plan; the plan you follow now goes back to drafts.",
+  starting: "Starting…",
+};

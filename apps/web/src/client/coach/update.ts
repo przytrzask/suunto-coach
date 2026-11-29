@@ -20,6 +20,7 @@ import { Turn } from "./chat/model.js";
 import * as Chat from "./chat/update.js";
 import type { CoachClient } from "./coach-client.js";
 import {
+  ActivatePlan,
   LoadAccount,
   LoadPlans,
   LoadStatus,
@@ -31,7 +32,14 @@ import {
 import { Message } from "./message.js";
 import type { CoachMessage } from "./message.js";
 import type { CoachModel, CoachPageFlags } from "./model.js";
-import { Account, Connection, Pane, initialModel, signedOut } from "./model.js";
+import {
+  Account,
+  Activation,
+  Connection,
+  Pane,
+  initialModel,
+  signedOut,
+} from "./model.js";
 
 export type CoachResources = AccountClient | CoachClient;
 
@@ -117,6 +125,19 @@ const upsert = (
     ? plans.map((plan) => (plan.id === record.id ? record : plan))
     : [record, ...plans];
 
+const withActive = (
+  plans: readonly PlanRecord[],
+  record: PlanRecord
+): readonly PlanRecord[] =>
+  upsert(
+    plans.map((plan) =>
+      plan.role === "active" && plan.id !== record.id
+        ? { ...plan, role: "draft" as const }
+        : plan
+    ),
+    record
+  );
+
 const pollWhilePending = (record: PlanRecord) =>
   PlanStatusSchema.guards.Pending(record.status)
     ? [PollPlan({ planId: record.id })]
@@ -154,6 +175,13 @@ const whenSignedOut = (
 
 export const update = (model: CoachModel, message: CoachMessage): Return =>
   Message.match<Return>(message, {
+    ActivatedPlan: ({ record }) => ({
+      model: {
+        ...model,
+        activation: Activation.Idle(),
+        plans: withActive(model.plans, record),
+      },
+    }),
     ClickedChat: () => ({
       model: { ...model, drawerOpen: false, pane: Pane.Chat() },
     }),
@@ -167,6 +195,13 @@ export const update = (model: CoachModel, message: CoachMessage): Return =>
             pane: Pane.Chat(),
           }),
     ClickedPlan: ({ planId }) => showPlan(model, planId),
+    ClickedStartPlan: ({ planId }) =>
+      Activation.guards.Starting(model.activation)
+        ? { model }
+        : {
+            commands: [ActivatePlan({ planId })],
+            model: { ...model, activation: Activation.Starting({ planId }) },
+          },
     ClickedUseDifferentEmail: () =>
       Account.guards.LinkSent(model.account)
         ? { model: { ...model, account: signedOut(model.account.email) } }
@@ -201,6 +236,12 @@ export const update = (model: CoachModel, message: CoachMessage): Return =>
           })
         : { model: { ...model, connection: Connection.Disconnected() } },
     PolledPlan: ({ record }) => followPlan(record)(model),
+    RefusedActivation: ({ message: refusal, planId }) => ({
+      model: {
+        ...model,
+        activation: Activation.Refused({ message: refusal, planId }),
+      },
+    }),
     RefusedLink: ({ message: refusal }) =>
       whenSignedOut(model, (account) => ({
         model: {

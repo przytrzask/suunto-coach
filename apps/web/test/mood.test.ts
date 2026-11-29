@@ -61,6 +61,7 @@ const planWith = (tag: typeof StatusTag.Type, index: number): PlanRecord => ({
   id: Schema.decodeSync(PlanIdSchema)(
     `0f8fad5b-d9cb-469f-a165-${String(index).padStart(12, "0")}`
   ),
+  role: "draft",
   status: statuses[tag],
 });
 

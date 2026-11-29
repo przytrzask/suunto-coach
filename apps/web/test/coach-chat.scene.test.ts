@@ -96,6 +96,7 @@ const pending: PlanRecord = {
   createdAt: "2026-11-23T10:00:00.000Z",
   goal,
   id: Schema.decodeSync(PlanIdSchema)("0f8fad5b-d9cb-469f-a165-70867728950e"),
+  role: "draft",
   status: Pending.make({}),
 };
 

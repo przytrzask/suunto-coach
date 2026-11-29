@@ -82,6 +82,8 @@ export {
 
 export { exportPlan, planFileCapabilities } from "./coaching/export-plan.js";
 
+export { activatePlan } from "./coaching/plan-blocks.js";
+
 export {
   identifyDraft,
   planMachine,

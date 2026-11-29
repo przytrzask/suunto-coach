@@ -29,6 +29,10 @@ export class PlanStore extends Context.Service<
       athlete: AthleteId,
       planId: PlanId
     ) => Effect.Effect<PlanRecord | undefined, PlanStoreUnavailable>;
+    readonly activate: (
+      athlete: AthleteId,
+      planId: PlanId
+    ) => Effect.Effect<void, PlanStoreUnavailable>;
     readonly list: (
       athlete: AthleteId,
       limit: number

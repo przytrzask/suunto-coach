@@ -29,6 +29,22 @@ const planBlocksMigration = migrations.find(({ folder }) =>
   folder.endsWith("_plan_blocks")
 );
 
+const planRoleMigration = migrations.find(({ folder }) =>
+  folder.endsWith("_plan_role")
+);
+
+const columns = (sqlite: Sqlite) =>
+  sqlite
+    .prepare("SELECT name FROM pragma_table_info('plans') ORDER BY name")
+    .all()
+    .map((row) => row.name);
+
+const activeIds = (sqlite: Sqlite, athlete: string) =>
+  sqlite
+    .prepare("SELECT id FROM plans WHERE athlete = ? AND role = 'active'")
+    .all(athlete)
+    .map((row) => row.id);
+
 const Athlete = Schema.Literals(["a", "b"]);
 
 const PlanRef = Schema.Int.check(Schema.isBetween({ maximum: 7, minimum: 0 }));
@@ -39,6 +55,7 @@ const CommandSchema = Schema.Union([
     goal: Schema.Literals([0, 1]),
   }),
   Schema.TaggedStruct("Complete", { plan: PlanRef }),
+  Schema.TaggedStruct("Activate", { athlete: Athlete, plan: PlanRef }),
   Schema.TaggedStruct("Fail", {
     plan: PlanRef,
     reason: Schema.Literals(["CoachUnavailable", "TrainingHistoryUnavailable"]),
@@ -67,6 +84,15 @@ const observe = (subject: Subject, record: PlanRecord) => ({
 
 const apply = (subject: Subject, command: Command) =>
   Match.valueTags(command, {
+    Activate: ({ athlete, plan }) => {
+      const planId = pick(subject, plan);
+
+      return planId === undefined
+        ? Effect.succeed("skipped")
+        : subject.store
+            .activate(athleteId(athlete), planId)
+            .pipe(Effect.as("activated"));
+    },
     Complete: ({ plan }) => {
       const planId = pick(subject, plan);
 
@@ -133,7 +159,12 @@ const d1Store = Effect.suspend(() =>
 describe("D1 plan store", () => {
   it.effect.prop(
     "answers every sequence of calls exactly like the memory store",
-    { commands: Schema.Array(CommandSchema).check(Schema.isMaxLength(40)) },
+    {
+      commands: Schema.Array(CommandSchema).check(
+        Schema.isMinLength(25),
+        Schema.isMaxLength(40)
+      ),
+    },
     ({ commands }) =>
       Effect.gen(function* runCommands() {
         const d1: Subject = { ids: [], store: yield* d1Store };
@@ -215,5 +246,80 @@ describe("D1 plan store reads", () => {
           false
         );
       })
+  );
+});
+
+describe("plan role migration", () => {
+  it("makes existing plans drafts, and its rollback undoes it so it applies again", () => {
+    const sqlite = emptySqlite();
+
+    for (const migration of migrations) {
+      if (migration.folder !== planRoleMigration?.folder) {
+        sqlite.exec(migration.sql);
+      }
+    }
+
+    sqlite.exec(
+      "INSERT INTO plans (athlete, created_at, goal, id, status) VALUES ('a', 'now', '{}', 'kept', '{}')"
+    );
+    sqlite.exec(planRoleMigration?.sql ?? "");
+
+    expect(
+      sqlite
+        .prepare("SELECT role FROM plans")
+        .all()
+        .map((row) => row.role)
+    ).toStrictEqual(["draft"]);
+
+    sqlite.exec(rollbackFor(planRoleMigration?.folder ?? ""));
+    expect(columns(sqlite)).not.toContain("role");
+
+    sqlite.exec(planRoleMigration?.sql ?? "");
+    expect(columns(sqlite)).toContain("role");
+  });
+
+  it("refuses a second active plan for one athlete, but allows one per athlete", () => {
+    const sqlite = migratedSqlite();
+
+    const insert = (athlete: string, id: string) => {
+      sqlite
+        .prepare(
+          "INSERT INTO plans (athlete, created_at, goal, id, role, status) VALUES (?, 'now', '{}', ?, 'active', '{}')"
+        )
+        .run(athlete, id);
+    };
+
+    insert("a", "one");
+    insert("b", "two");
+
+    expect(() => {
+      insert("a", "three");
+    }).toThrow(/UNIQUE/u);
+  });
+});
+
+describe("D1 plan activation", () => {
+  it.effect("leaves exactly one active plan when two activations race", () =>
+    Effect.gen(function* racingActivations() {
+      const sqlite = migratedSqlite();
+
+      const store = yield* Effect.suspend(() =>
+        makeD1PlanStore({ raw: Effect.succeed(sqliteD1({ sqlite })) })
+      ).pipe(Effect.provide(SecureRandom.layerWebCrypto));
+
+      const owner = athleteId("a");
+      const first = yield* store.create(owner, halfMarathon);
+      const second = yield* store.create(owner, ironman);
+
+      yield* store.complete(first.id, draft);
+      yield* store.complete(second.id, draft);
+
+      yield* Effect.all(
+        [store.activate(owner, first.id), store.activate(owner, second.id)],
+        { concurrency: "unbounded" }
+      );
+
+      expect(activeIds(sqlite, "a")).toHaveLength(1);
+    })
   );
 });

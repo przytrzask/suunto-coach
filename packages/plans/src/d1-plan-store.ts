@@ -9,6 +9,7 @@ import {
   BlockStatusSchema,
   PlanBlockSchema,
   PlanIdSchema,
+  PlanRoleSchema,
   PlanStatusSchema,
   PlanWeekSchema,
   TrainingGoalSchema,
@@ -46,6 +47,7 @@ const PlanRowSchema = Schema.Struct({
   createdAt: Schema.String,
   goal: Schema.fromJsonString(TrainingGoalSchema),
   id: PlanIdSchema,
+  role: PlanRoleSchema,
   status: PlanStatusJsonSchema,
 });
 
@@ -64,7 +66,12 @@ const ReadRowsSchema = Schema.Tuple([
 const PlanRowsSchema = Schema.Array(PlanRowSchema);
 
 const selectPlan =
-  "SELECT athlete, created_at AS createdAt, goal, id, status FROM plans WHERE athlete = ? AND id = ? LIMIT 1";
+  "SELECT athlete, created_at AS createdAt, goal, id, role, status FROM plans WHERE athlete = ? AND id = ? LIMIT 1";
+
+const demoteActiveWhenPlanExists =
+  "UPDATE plans SET role = 'draft' WHERE athlete = ? AND role = 'active' AND id <> ? AND EXISTS (SELECT 1 FROM plans WHERE athlete = ? AND id = ?)";
+
+const promote = "UPDATE plans SET role = 'active' WHERE athlete = ? AND id = ?";
 
 const selectBlocks =
   "SELECT block, phase, status, weeks FROM plan_blocks WHERE athlete = ? AND plan_id = ? ORDER BY block";
@@ -120,6 +127,11 @@ export const makeD1PlanStore = Effect.fn("makeD1PlanStore")(
       );
 
     return PlanStore.of({
+      activate: (athlete, planId) =>
+        batch([
+          [demoteActiveWhenPlanExists, [athlete, planId, athlete, planId]],
+          [promote, [athlete, planId]],
+        ]).pipe(Effect.asVoid),
       complete: Effect.fn("D1PlanStore.complete")(
         function* complete(planId, draft) {
           const status = yield* encodeStatus(
@@ -160,6 +172,7 @@ export const makeD1PlanStore = Effect.fn("makeD1PlanStore")(
           createdAt,
           goal,
           id,
+          role: "draft",
           status: PlanStatusSchema.cases.Pending.make({}),
         };
 
@@ -168,6 +181,7 @@ export const makeD1PlanStore = Effect.fn("makeD1PlanStore")(
           createdAt,
           goal,
           id,
+          role: record.role,
           status: record.status,
         }).pipe(Effect.mapError(unavailable));
 
@@ -186,7 +200,7 @@ export const makeD1PlanStore = Effect.fn("makeD1PlanStore")(
             .orderBy(desc(Plans.createdAt), desc(Plans.id))
             .limit(limit)
         ).pipe(
-          Effect.flatMap(Schema.decodeEffect(PlanRowsSchema)),
+          Effect.flatMap(Schema.decodeUnknownEffect(PlanRowsSchema)),
           Effect.mapError(unavailable),
           Effect.map((rows) => rows.map((row) => ({ ...row, blocks: [] })))
         ),
