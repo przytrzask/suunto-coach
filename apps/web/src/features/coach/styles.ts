@@ -157,6 +157,14 @@ export const sessionHead = "flex items-center justify-between gap-2";
 
 export const sessionDay = "text-xs text-muted-foreground";
 
+export const sessionPills = "flex items-center gap-1";
+
+export const progress = {
+  done: "rounded-full bg-success px-2 text-[0.7rem] text-success-foreground",
+  missed:
+    "rounded-full border border-destructive/40 px-2 text-[0.7rem] text-destructive",
+};
+
 export const sportPill =
   "rounded-full border px-2 text-[0.7rem] text-muted-foreground";
 

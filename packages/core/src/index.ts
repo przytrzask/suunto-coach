@@ -84,6 +84,8 @@ export { exportPlan, planFileCapabilities } from "./coaching/export-plan.js";
 
 export { activatePlan, requestNextBlock } from "./coaching/plan-blocks.js";
 
+export { matchSessions, planProgress } from "./coaching/plan-progress.js";
+
 export {
   blockMachine,
   blockOutcome,

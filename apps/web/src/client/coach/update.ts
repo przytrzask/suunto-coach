@@ -22,6 +22,7 @@ import * as Chat from "./chat/update.js";
 import type { CoachClient } from "./coach-client.js";
 import {
   ActivatePlan,
+  LoadProgress,
   RequestNextBlock,
   LoadAccount,
   LoadPlans,
@@ -57,8 +58,14 @@ const needsBlocks = (model: CoachModel, planId: PlanId) =>
       plan.blocks.length === 0
   );
 
+const isActive = (model: CoachModel, planId: PlanId) =>
+  model.plans.some((plan) => plan.id === planId && plan.role === "active");
+
 const showPlan = (model: CoachModel, planId: PlanId): Return => ({
-  commands: needsBlocks(model, planId) ? [ReadPlan({ planId })] : [],
+  commands: [
+    ...(needsBlocks(model, planId) ? [ReadPlan({ planId })] : []),
+    ...(isActive(model, planId) ? [LoadProgress({ planId })] : []),
+  ],
   model: {
     ...model,
     drawerOpen: false,
@@ -185,6 +192,7 @@ const whenSignedOut = (
 export const update = (model: CoachModel, message: CoachMessage): Return =>
   Message.match<Return>(message, {
     ActivatedPlan: ({ record }) => ({
+      commands: [LoadProgress({ planId: record.id })],
       model: {
         ...model,
         activation: Activation.Idle(),
@@ -230,6 +238,7 @@ export const update = (model: CoachModel, message: CoachMessage): Return =>
       commands: [PollPlan({ planId })],
       model,
     }),
+    FailedProgress: () => ({ model }),
     FailedRead: () => ({ model }),
     FailedStatus: () => ({
       commands: [LoadAccount()],
@@ -242,6 +251,9 @@ export const update = (model: CoachModel, message: CoachMessage): Return =>
     LoadedPlans: ({ plans }) => ({
       commands: plans.flatMap(pollWhilePending),
       model: { ...model, plans },
+    }),
+    LoadedProgress: ({ planId, progress }) => ({
+      model: { ...model, progress: Option.some({ planId, progress }) },
     }),
     LoadedStatus: ({ connected }) =>
       connected

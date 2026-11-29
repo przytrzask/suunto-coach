@@ -19,6 +19,7 @@ import {
   UnknownPlan,
   UnknownSession,
 } from "./coaching/errors.js";
+import { PlanProgressSchema } from "./coaching/plan-progress-schema.js";
 import { CheckInSchema, PlanRecordSchema } from "./coaching/plan-record.js";
 import {
   SUMMARY_MAX_WEEKS,
@@ -153,6 +154,15 @@ export {
 } from "./coaching/session-wire.js";
 
 export { datedSessions, sessionDate } from "./coaching/session-dates.js";
+
+export {
+  PlanProgressSchema,
+  SessionProgressSchema,
+  SessionStateSchema,
+  type PlanProgress,
+  type SessionProgress,
+  type SessionState,
+} from "./coaching/plan-progress-schema.js";
 
 export {
   blockInProgress,
@@ -305,6 +315,21 @@ export const requestNextBlockContract = defineContract("requestNextBlock", {
   output: PlanRecordSchema,
 });
 
+export const planProgressContract = defineContract("planProgress", {
+  annotations: { idempotent: true, openWorld: true, readOnly: true },
+  description:
+    "Mark each session of the athlete's active plan done, missed, or upcoming, by matching Suunto workouts on the same date and sport",
+  failure: Schema.Union([
+    UnknownPlan,
+    PlanNotActive,
+    SuuntoNotConnected,
+    TrainingHistoryUnavailable,
+    PlanStoreUnavailable,
+  ]),
+  input: Schema.Struct({ planId: PlanIdSchema }),
+  output: PlanProgressSchema,
+});
+
 export const suuntoStatusContract = defineContract("suuntoStatus", {
   annotations: { idempotent: true, readOnly: true },
   description: "Report whether a Suunto account is connected",
@@ -437,6 +462,7 @@ export const coachingContracts = [
   listPlansContract,
   activatePlanContract,
   requestNextBlockContract,
+  planProgressContract,
   suuntoStatusContract,
   trainingSummaryContract,
   coachTurnContract,

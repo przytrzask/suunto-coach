@@ -34,7 +34,11 @@ import { describe, test } from "vitest";
 import { SendTurn } from "../src/client/coach/chat/command.js";
 import { Message as ChatMessage } from "../src/client/coach/chat/message.js";
 import { ChatEntry, Turn } from "../src/client/coach/chat/model.js";
-import { ActivatePlan, ReadPlan } from "../src/client/coach/command.js";
+import {
+  ActivatePlan,
+  LoadProgress,
+  ReadPlan,
+} from "../src/client/coach/command.js";
 import { Message } from "../src/client/coach/message.js";
 import type { CoachModel } from "../src/client/coach/model.js";
 import {
@@ -313,6 +317,10 @@ describe("coach page", () => {
           record: { ...readWithBlocks, role: "active" },
         })
       ),
+      Command.resolve(
+        LoadProgress({ planId: ready.id }),
+        Message.FailedProgress({ planId: ready.id })
+      ),
       expect(role("button", { name: "Start this plan" })).not.toExist(),
       expect(text(/This is the plan you follow/u)).toExist(),
       expect(first(all.selector("nav li"))).toContainText("Half marathon"),
@@ -339,6 +347,34 @@ describe("coach page", () => {
       ),
       expect(role("alert")).toContainText("Try again in a moment."),
       expect(role("button", { name: "Start this plan" })).toBeEnabled()
+    );
+  });
+
+  test("marks which sessions of the active plan were done", () => {
+    const active = { ...readWithBlocks, role: "active" as const };
+    const [session] = active.blocks[0]?.weeks[0]?.sessions ?? [];
+
+    scene(
+      { update, view },
+      given({ ...connected, plans: [active] }),
+      click(role("button", { name: /Half marathon/u })),
+      Command.resolve(
+        LoadProgress({ planId: active.id }),
+        Message.LoadedProgress({
+          planId: active.id,
+          progress: {
+            done: 0,
+            due: 1,
+            sessions:
+              session === undefined
+                ? []
+                : [{ sessionId: session.id, state: "missed" }],
+          },
+        })
+      ),
+      expect(text(/0 of 1 done/u)).toExist(),
+      expect(text("Missed")).toExist(),
+      expect(text("Done")).not.toExist()
     );
   });
 

@@ -170,3 +170,13 @@ export const RequestNextBlock = Command.define("RequestNextBlock", {
     ),
   messages: [Message.RequestedBlock, Message.RefusedBlock],
 });
+
+export const LoadProgress = Command.define("LoadProgress", {
+  args: { planId: PlanIdSchema },
+  execute: ({ planId }) =>
+    CoachClient.use((client) => client.planProgress({ planId })).pipe(
+      Effect.map((progress) => Message.LoadedProgress({ planId, progress })),
+      Effect.orElseSucceed(() => Message.FailedProgress({ planId }))
+    ),
+  messages: [Message.LoadedProgress, Message.FailedProgress],
+});

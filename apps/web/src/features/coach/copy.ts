@@ -160,3 +160,9 @@ export const blockCopy = {
   planning: (fromWeek: number, toWeek: number, phase: string) =>
     `Planning weeks ${fromWeek}–${toWeek}${phase === "" ? "" : ` (${phase})`} from your check-in and recent training…`,
 };
+
+export const progressCopy = {
+  done: "Done",
+  missed: "Missed",
+  summary: (done: number, due: number) => `${done} of ${due} done`,
+};

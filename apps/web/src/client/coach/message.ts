@@ -2,6 +2,7 @@ import { Dialog } from "@foldkit/ui";
 import {
   AccountStatusSchema,
   PlanIdSchema,
+  PlanProgressSchema,
   PlanRecordSchema,
 } from "@rat-stack/core/contracts";
 import { Schema } from "effect";
@@ -22,12 +23,14 @@ export const Message = defineMessageUnion({
   FailedAccount: {},
   FailedPlans: {},
   FailedPoll: { planId: PlanIdSchema },
+  FailedProgress: { planId: PlanIdSchema },
   FailedRead: { planId: PlanIdSchema },
   FailedStatus: {},
   GotChatMessage: { message: ChatMessage },
   GotDisconnectDialogMessage: { message: Dialog.Message },
   LoadedAccount: { status: AccountStatusSchema },
   LoadedPlans: { plans: Schema.Array(PlanRecordSchema) },
+  LoadedProgress: { planId: PlanIdSchema, progress: PlanProgressSchema },
   LoadedStatus: { connected: Schema.Boolean },
   PolledPlan: { record: PlanRecordSchema },
   RefusedActivation: { message: Schema.String, planId: PlanIdSchema },

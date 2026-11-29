@@ -2,6 +2,7 @@ import { Dialog } from "@foldkit/ui";
 import {
   IsoDateSchema,
   PlanIdSchema,
+  PlanProgressSchema,
   PlanRecordSchema,
 } from "@rat-stack/core/contracts";
 import { Option, Schema } from "effect";
@@ -89,6 +90,9 @@ export const Model = Schema.Struct({
   drawerOpen: Schema.Boolean,
   pane: Pane,
   plans: Schema.Array(PlanRecordSchema),
+  progress: Schema.Option(
+    Schema.Struct({ planId: PlanIdSchema, progress: PlanProgressSchema })
+  ),
   signInNotice: Schema.Option(SignInNoticeSchema),
   suuntoNotice: Schema.Option(SuuntoNoticeSchema),
 });
@@ -105,6 +109,7 @@ export const initialModel = (flags: CoachPageFlags): CoachModel => ({
   drawerOpen: false,
   pane: Pane.Chat(),
   plans: [],
+  progress: Option.none(),
   signInNotice: flags.signInNotice,
   suuntoNotice: flags.suuntoNotice,
 });

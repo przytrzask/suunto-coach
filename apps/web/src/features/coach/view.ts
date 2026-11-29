@@ -4,6 +4,7 @@ import type {
   PlanRecord,
   PlanWeek,
   PlannedSession,
+  SessionState,
 } from "@rat-stack/core/contracts";
 import {
   BlockStatusSchema,
@@ -36,6 +37,7 @@ import {
   dayNames,
   downloadCopy,
   failureText,
+  progressCopy,
   sidebarCopy,
   suuntoNoticeText,
 } from "./copy.js";
@@ -205,11 +207,26 @@ const profileView = (h: HtmlBuilder<CoachMessage>, session: PlannedSession) => {
   );
 };
 
+type SessionStates = ReadonlyMap<string, SessionState>;
+
+const progressPill = (h: HtmlBuilder<CoachMessage>, state: SessionState) =>
+  state === "upcoming"
+    ? h.empty
+    : h.span(
+        [
+          h.Class(
+            state === "done" ? styles.progress.done : styles.progress.missed
+          ),
+        ],
+        [progressCopy[state]]
+      );
+
 const sessionCard = (
   h: HtmlBuilder<CoachMessage>,
   planId: string,
   session: PlannedSession,
-  date: string
+  date: string,
+  states: SessionStates
 ) =>
   h.li(
     [h.Class(styles.sessionCard)],
@@ -221,7 +238,13 @@ const sessionCard = (
             [h.Class(styles.sessionDay)],
             [`${dayNames[session.day - 1] ?? ""} ${shortDate(date)}`]
           ),
-          h.span([h.Class(styles.sportPill)], [session.sport]),
+          h.span(
+            [h.Class(styles.sessionPills)],
+            [
+              progressPill(h, states.get(session.id) ?? "upcoming"),
+              h.span([h.Class(styles.sportPill)], [session.sport]),
+            ]
+          ),
         ]
       ),
       h.h4([h.Class(styles.sessionTitle)], [session.title]),
@@ -261,7 +284,8 @@ const weekView = (
   h: HtmlBuilder<CoachMessage>,
   planId: string,
   week: PlanWeek,
-  startsOn: string
+  startsOn: string,
+  states: SessionStates
 ) =>
   h.section(
     [h.Class(styles.week)],
@@ -283,7 +307,8 @@ const weekView = (
             h,
             planId,
             session,
-            sessionDate(startsOn, week.week, session.day)
+            sessionDate(startsOn, week.week, session.day),
+            states
           )
         )
       ),
@@ -449,7 +474,11 @@ const activationView = (
   );
 };
 
-const planView = (record: PlanRecord, h: HtmlBuilder<CoachMessage>) =>
+const planView = (
+  record: PlanRecord,
+  states: SessionStates,
+  h: HtmlBuilder<CoachMessage>
+) =>
   PlanStatusSchema.match(record.status, {
     Failed: ({ reason }) =>
       h.div(
@@ -470,7 +499,9 @@ const planView = (record: PlanRecord, h: HtmlBuilder<CoachMessage>) =>
           phasesView(h, phases),
           ...record.blocks
             .flatMap((block) => block.weeks)
-            .map((week) => weekView(h, record.id, week, record.goal.startsOn)),
+            .map((week) =>
+              weekView(h, record.id, week, record.goal.startsOn, states)
+            ),
           blockStateView(record, h),
         ]
       ),
@@ -483,6 +514,36 @@ const shownPlan = (model: CoachModel) =>
       )
     : Option.none();
 
+const progressOf = (model: CoachModel, record: PlanRecord) =>
+  model.progress.pipe(
+    Option.filter(
+      (loaded) => loaded.planId === record.id && record.role === "active"
+    ),
+    Option.map((loaded) => loaded.progress)
+  );
+
+const sessionStates = (model: CoachModel, record: PlanRecord): SessionStates =>
+  new Map(
+    Option.match(progressOf(model, record), {
+      onNone: () => [],
+      onSome: ({ sessions }) =>
+        sessions.map((entry) => [entry.sessionId, entry.state] as const),
+    })
+  );
+
+const planMeta = (model: CoachModel, record: PlanRecord) =>
+  [
+    `${record.goal.weeks} weeks from ${record.goal.startsOn}`,
+    statusLabel(record),
+    ...Option.match(
+      Option.filter(progressOf(model, record), ({ due }) => due > 0),
+      {
+        onNone: () => [],
+        onSome: ({ done, due }) => [progressCopy.summary(done, due)],
+      }
+    ),
+  ].join(" · ");
+
 const planPaneView = (
   model: CoachModel,
   record: PlanRecord,
@@ -492,14 +553,9 @@ const planPaneView = (
     [h.Class(styles.planPane)],
     [
       h.h1([h.Class(styles.planTitle)], [record.goal.title]),
-      h.p(
-        [h.Class(styles.planMeta)],
-        [
-          `${record.goal.weeks} weeks from ${record.goal.startsOn} · ${statusLabel(record)}`,
-        ]
-      ),
+      h.p([h.Class(styles.planMeta)], [planMeta(model, record)]),
       activationView(model, record, h),
-      planView(record, h),
+      planView(record, sessionStates(model, record), h),
     ]
   );
 
