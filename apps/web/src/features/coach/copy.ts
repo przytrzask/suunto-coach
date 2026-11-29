@@ -64,6 +64,12 @@ const violationText = (violation: PlanViolation): string =>
       `The phases skip or repeat week ${gapOrOverlapAt} of ${expectedWeeks}.`,
     RampTooSteep: ({ allowedMinutes, receivedMinutes, week }) =>
       `Week ${week} jumps to ${receivedMinutes} min (limit ${allowedMinutes}).`,
+    StepTargetOutOfBounds: ({ high, low, max, min, title, week }) =>
+      `Week ${week}, "${title}": a target of ${Math.round(low * 100)}–${Math.round(high * 100)}% is outside ${Math.round(min * 100)}–${Math.round(max * 100)}%.`,
+    StepsDontMatchDuration: ({ durationMinutes, stepMinutes, title, week }) =>
+      `Week ${week}, "${title}": the steps add up to ${stepMinutes} min, not ${durationMinutes}.`,
+    StepsUnfitForWatch: ({ title, week }) =>
+      `Week ${week}, "${title}": its steps don't fit on a watch.`,
     TooManyTrainingDays: ({ allowed, received, week }) =>
       `Week ${week} trains ${received} days (you asked for ${allowed}).`,
     WeeksOutOfOrder: ({ week }) => `Week ${week} is out of order.`,
@@ -127,3 +133,36 @@ export const sidebarCopy = {
   plans: "Your plans",
   suuntoConnected: "Suunto connected",
 } as const;
+
+export const downloadCopy = {
+  plan: "Download plan (.zip)",
+  planNote:
+    "Every session detailed so far, one FIT workout each, named with its date.",
+  session: ".fit",
+  sessionLabel: (title: string, date: string) =>
+    `Download ${title} on ${date} as a FIT workout`,
+};
+
+export const activationCopy = {
+  active: "Active",
+  activeNote:
+    "This is the plan you follow. Its sessions are the ones to load on your watch.",
+  start: "Start this plan",
+  startNote:
+    "Starting this plan makes it your active plan; the plan you follow now goes back to drafts.",
+  starting: "Starting…",
+};
+
+export const blockCopy = {
+  failed: (fromWeek: number, toWeek: number) =>
+    `Weeks ${fromWeek}–${toWeek} could not be planned.`,
+  planNext: "Plan next block",
+  planning: (fromWeek: number, toWeek: number, phase: string) =>
+    `Planning weeks ${fromWeek}–${toWeek}${phase === "" ? "" : ` (${phase})`} from your check-in and recent training…`,
+};
+
+export const progressCopy = {
+  done: "Done",
+  missed: "Missed",
+  summary: (done: number, due: number) => `${done} of ${due} done`,
+};

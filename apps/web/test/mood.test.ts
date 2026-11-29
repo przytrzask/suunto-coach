@@ -36,7 +36,6 @@ const readyDraft = {
     },
   ],
   rationale: "",
-  weeks: [],
 };
 
 const statuses: Record<typeof StatusTag.Type, PlanRecord["status"]> = {
@@ -44,11 +43,12 @@ const statuses: Record<typeof StatusTag.Type, PlanRecord["status"]> = {
     reason: PlanFailureReasonSchema.cases.CoachUnavailable.make({}),
   }),
   Pending: PlanStatusSchema.cases.Pending.make({}),
-  Ready: PlanStatusSchema.cases.Ready.make({ draft: readyDraft }),
+  Ready: PlanStatusSchema.cases.Ready.make(readyDraft),
 };
 
 const planWith = (tag: typeof StatusTag.Type, index: number): PlanRecord => ({
   athlete: Schema.decodeSync(AthleteIdSchema)("athlete"),
+  blocks: [],
   createdAt: "2026-11-27T10:00:00.000Z",
   goal: {
     daysPerWeek: 4,
@@ -61,6 +61,7 @@ const planWith = (tag: typeof StatusTag.Type, index: number): PlanRecord => ({
   id: Schema.decodeSync(PlanIdSchema)(
     `0f8fad5b-d9cb-469f-a165-${String(index).padStart(12, "0")}`
   ),
+  role: "draft",
   status: statuses[tag],
 });
 

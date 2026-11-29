@@ -6,6 +6,9 @@ import { CoachReplySchema, CoachTurnInputSchema } from "./coaching/chat.js";
 import {
   ChatLimitReached,
   CoachUnavailable,
+  NoBlockLeft,
+  PlanNotActive,
+  PlanNotReady,
   PlanStoreUnavailable,
   SignInLinkInvalid,
   SignInThrottled,
@@ -14,13 +17,20 @@ import {
   SuuntoNotConnected,
   TrainingHistoryUnavailable,
   UnknownPlan,
+  UnknownSession,
 } from "./coaching/errors.js";
-import { PlanRecordSchema } from "./coaching/plan-record.js";
+import { PlanProgressSchema } from "./coaching/plan-progress-schema.js";
+import { CheckInSchema, PlanRecordSchema } from "./coaching/plan-record.js";
 import {
   SUMMARY_MAX_WEEKS,
   TrainingSummarySchema,
 } from "./coaching/training-summary.js";
-import { PlanIdSchema, TrainingGoalSchema } from "./coaching/training.js";
+import {
+  PlanIdSchema,
+  SessionIdSchema,
+  TrainingGoalSchema,
+} from "./coaching/training.js";
+import { WorkoutFileSchema } from "./coaching/workout-files.js";
 import { FileStatsError, FileStatsSchema } from "./stats.js";
 
 export { FileStatsError, FileStatsSchema } from "./stats.js";
@@ -38,6 +48,9 @@ export const inspectFileContract = defineContract("inspectFile", {
 export {
   ChatLimitReached,
   CoachUnavailable,
+  NoBlockLeft,
+  PlanNotActive,
+  PlanNotReady,
   PlanRejected,
   PlanStoreUnavailable,
   SignInLinkInvalid,
@@ -47,7 +60,15 @@ export {
   SuuntoNotConnected,
   TrainingHistoryUnavailable,
   UnknownPlan,
+  UnknownSession,
 } from "./coaching/errors.js";
+
+export {
+  DatedSessionSchema,
+  WorkoutFileSchema,
+  type DatedSession,
+  type WorkoutFile,
+} from "./coaching/workout-files.js";
 
 export {
   AccountSchema,
@@ -77,6 +98,7 @@ export {
   CoachTurnInputSchema,
   DatePickBlockSchema,
   GoalCardBlockSchema,
+  NextBlockCardBlockSchema,
   NumberPickBlockSchema,
   TRANSCRIPT_MAX_ENTRIES,
   TranscriptSchema,
@@ -96,38 +118,115 @@ export {
 } from "./coaching/training-summary.js";
 
 export {
+  BlockStatusSchema,
+  CHECK_IN_MAX,
+  CheckInSchema,
+  PlanBlockSchema,
   PlanFailureReasonSchema,
   PlanRecordSchema,
+  PlanRoleSchema,
   PlanStatusSchema,
+  firstBlock,
+  type BlockStatus,
+  type CheckIn,
+  type PlanBlock,
+  type PlanRole,
 } from "./coaching/plan-record.js";
 
 export {
   PlanViolationSchema,
+  StepProblemSchema,
   detailedWeekCount,
+  type StepProblem,
 } from "./coaching/plan-rules.js";
 
 export {
+  WireBlockDraftSchema,
+  WireBlockSchema,
+  WirePlanDraftSchema,
+  WireSessionSchema,
+  WireStepSchema,
+  type WireBlock,
+  type WireBlockDraft,
+  type WirePlanDraft,
+  type WireSession,
+  type WireStep,
+} from "./coaching/session-wire.js";
+
+export { datedSessions, sessionDate } from "./coaching/session-dates.js";
+
+export {
+  PlanProgressSchema,
+  SessionProgressSchema,
+  SessionStateSchema,
+  type PlanProgress,
+  type SessionProgress,
+  type SessionState,
+} from "./coaching/plan-progress-schema.js";
+
+export {
+  blockInProgress,
+  nextBlock,
+  type BlockRange,
+} from "./coaching/next-block.js";
+
+export {
+  blockFromWire,
+  draftFromWire,
+  sessionFromWire,
+  sessionToWire,
+} from "./coaching/session-from-wire.js";
+
+export {
   AthleteIdSchema,
+  DraftSessionSchema,
+  DraftWeekSchema,
+  EffortLabelSchema,
+  expandedSteps,
+  isRepeat,
+  stepSeconds,
+  stepsOf,
+  IdentifiedDraftSchema,
   IsoDateSchema,
   MAX_DETAILED_WEEKS,
   MAX_GOAL_WEEKS,
   PlanDraftSchema,
   PlanIdSchema,
+  PlanOutlineSchema,
   PlanPhaseSchema,
   PlanWeekSchema,
   PlannedSessionSchema,
+  RepeatSchema,
+  SessionIdSchema,
   SessionKindSchema,
   SportSchema,
+  StepEntrySchema,
+  StepIntentSchema,
+  StepLengthSchema,
+  StepSchema,
+  StepTargetSchema,
   TrainingGoalSchema,
   TrainingHistorySchema,
   WorkoutSchema,
   type AthleteId,
+  type DraftSession,
+  type DraftWeek,
+  type EffortLabel,
+  type IdentifiedDraft,
   type PlanDraft,
   type PlanId,
+  type PlanOutline,
   type PlanPhase,
   type PlanWeek,
   type PlannedSession,
+  type Repeat,
+  type SessionId,
   type Sport,
+  type Step,
+  type StepEntry,
+  type StepIntent,
+  type StepLength,
+  type StepTarget,
   type TrainingGoal,
   type TrainingHistoryData,
   type Workout,
@@ -158,6 +257,77 @@ export const listPlansContract = defineContract("listPlans", {
   failure: PlanStoreUnavailable,
   input: Schema.Struct({}),
   output: Schema.Array(PlanRecordSchema),
+});
+
+export const PLANS_PATH = "/plans";
+
+export const PLAN_ARCHIVE_TYPE = "application/zip";
+
+export const WORKOUT_FILE_TYPE = "application/vnd.ant.fit";
+
+export const planDownloadPath = (planId: string) =>
+  `${PLANS_PATH}/${encodeURIComponent(planId)}/download`;
+
+export const sessionFilePath = (planId: string, sessionId: string) =>
+  `${PLANS_PATH}/${encodeURIComponent(planId)}/sessions/${encodeURIComponent(sessionId)}.fit`;
+
+export const exportPlanContract = defineContract("exportPlan", {
+  annotations: { idempotent: true, readOnly: true },
+  description:
+    "Export a ready plan's detailed sessions as FIT workout files: one session as a .fit file, or every session in a ZIP",
+  failure: Schema.Union([
+    UnknownPlan,
+    UnknownSession,
+    PlanNotReady,
+    PlanStoreUnavailable,
+  ]),
+  input: Schema.Struct({
+    planId: PlanIdSchema,
+    sessionId: Schema.optionalKey(SessionIdSchema).annotate({
+      description: "One session to export; without it, the whole plan",
+    }),
+  }),
+  output: WorkoutFileSchema,
+});
+
+export const activatePlanContract = defineContract("activatePlan", {
+  annotations: { idempotent: true },
+  description:
+    "Make one ready plan the athlete's active plan; the plan that was active becomes a draft",
+  failure: Schema.Union([UnknownPlan, PlanNotReady, PlanStoreUnavailable]),
+  input: Schema.Struct({ planId: PlanIdSchema }),
+  output: PlanRecordSchema,
+});
+
+export const requestNextBlockContract = defineContract("requestNextBlock", {
+  annotations: { openWorld: true },
+  description:
+    "Start detailing the next block (at most 4 weeks, inside one phase) of the athlete's active plan from their check-in and recent Suunto training",
+  failure: Schema.Union([
+    UnknownPlan,
+    PlanNotReady,
+    PlanNotActive,
+    NoBlockLeft,
+    SuuntoNotConnected,
+    PlanStoreUnavailable,
+  ]),
+  input: Schema.Struct({ checkIn: CheckInSchema, planId: PlanIdSchema }),
+  output: PlanRecordSchema,
+});
+
+export const planProgressContract = defineContract("planProgress", {
+  annotations: { idempotent: true, openWorld: true, readOnly: true },
+  description:
+    "Mark each session of the athlete's active plan done, missed, or upcoming, by matching Suunto workouts on the same date and sport",
+  failure: Schema.Union([
+    UnknownPlan,
+    PlanNotActive,
+    SuuntoNotConnected,
+    TrainingHistoryUnavailable,
+    PlanStoreUnavailable,
+  ]),
+  input: Schema.Struct({ planId: PlanIdSchema }),
+  output: PlanProgressSchema,
 });
 
 export const suuntoStatusContract = defineContract("suuntoStatus", {
@@ -290,6 +460,9 @@ export const coachingContracts = [
   requestPlanContract,
   readPlanContract,
   listPlansContract,
+  activatePlanContract,
+  requestNextBlockContract,
+  planProgressContract,
   suuntoStatusContract,
   trainingSummaryContract,
   coachTurnContract,

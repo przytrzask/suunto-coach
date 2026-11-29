@@ -2,6 +2,7 @@ import { Dialog } from "@foldkit/ui";
 import {
   IsoDateSchema,
   PlanIdSchema,
+  PlanProgressSchema,
   PlanRecordSchema,
 } from "@rat-stack/core/contracts";
 import { Option, Schema } from "effect";
@@ -73,8 +74,15 @@ export const DISCONNECT_DIALOG_ID = "disconnect-suunto";
 
 export const DISCONNECT_URL = "/suunto/disconnect";
 
+export const Activation = defineTaggedUnion({
+  Idle: {},
+  Refused: { message: Schema.String, planId: PlanIdSchema },
+  Starting: { planId: PlanIdSchema },
+});
+
 export const Model = Schema.Struct({
   account: Account,
+  activation: Activation,
   chat: Chat.Model,
   connectUrl: Schema.String,
   connection: Connection,
@@ -82,6 +90,9 @@ export const Model = Schema.Struct({
   drawerOpen: Schema.Boolean,
   pane: Pane,
   plans: Schema.Array(PlanRecordSchema),
+  progress: Schema.Option(
+    Schema.Struct({ planId: PlanIdSchema, progress: PlanProgressSchema })
+  ),
   signInNotice: Schema.Option(SignInNoticeSchema),
   suuntoNotice: Schema.Option(SuuntoNoticeSchema),
 });
@@ -90,6 +101,7 @@ export type CoachModel = typeof Model.Type;
 
 export const initialModel = (flags: CoachPageFlags): CoachModel => ({
   account: Account.Checking(),
+  activation: Activation.Idle(),
   chat: Chat.init(flags.today),
   connectUrl: flags.connectUrl,
   connection: Connection.Checking(),
@@ -97,6 +109,7 @@ export const initialModel = (flags: CoachPageFlags): CoachModel => ({
   drawerOpen: false,
   pane: Pane.Chat(),
   plans: [],
+  progress: Option.none(),
   signInNotice: flags.signInNotice,
   suuntoNotice: flags.suuntoNotice,
 });

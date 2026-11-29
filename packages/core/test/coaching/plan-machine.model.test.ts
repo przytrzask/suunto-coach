@@ -8,15 +8,16 @@ import {
   TrainingHistoryUnavailable,
 } from "../../src/coaching/errors.js";
 import { memoryPlanStoreLayer } from "../../src/coaching/memory-plan-store.js";
-import {
-  planOutcome,
-  runPlanMachine,
-} from "../../src/coaching/plan-machine.js";
+import { runPlanMachine } from "../../src/coaching/plan-machine.js";
 import { PlanStatusSchema } from "../../src/coaching/plan-record.js";
 import type { PlanFailureReason } from "../../src/coaching/plan-record.js";
 import type { PlanViolation } from "../../src/coaching/plan-rules.js";
 import { Coach, PlanStore, TrainingHistory } from "../../src/coaching/ports.js";
-import type { AthleteId, PlanDraft } from "../../src/coaching/training.js";
+import type {
+  AthleteId,
+  IdentifiedDraft,
+  PlanDraft,
+} from "../../src/coaching/training.js";
 import { AthleteIdSchema } from "../../src/coaching/training.js";
 import {
   GeneratedGoal,
@@ -75,6 +76,17 @@ const model = (scenario: Scenario): Expected => {
   return { calls: scenario.maxAttempts, outcome: "PlanRejected" };
 };
 
+const withoutIds = (draft: IdentifiedDraft | undefined) =>
+  draft === undefined
+    ? undefined
+    : {
+        ...draft,
+        weeks: draft.weeks.map((week) => ({
+          ...week,
+          sessions: week.sessions.map(({ id: _id, ...session }) => session),
+        })),
+      };
+
 const athlete: AthleteId = Schema.decodeSync(AthleteIdSchema)("athlete-1");
 
 const run = Effect.fn("runScenario")(function* runScenario(scenario: Scenario) {
@@ -96,6 +108,7 @@ const run = Effect.fn("runScenario")(function* runScenario(scenario: Scenario) {
   const calls = yield* Ref.make<readonly (readonly PlanViolation[])[]>([]);
 
   const coach = Coach.of({
+    detailBlock: () => Effect.die("the plan machine never details a block"),
     draft: (request) =>
       Ref.modify(calls, (seen) => [
         seen.length,
@@ -153,7 +166,7 @@ const run = Effect.fn("runScenario")(function* runScenario(scenario: Scenario) {
 });
 
 const layer = memoryPlanStoreLayer.pipe(
-  Layer.provide(SecureRandom.layerWebCrypto)
+  Layer.provideMerge(SecureRandom.layerWebCrypto)
 );
 
 describe("plan lifecycle", () => {
@@ -175,11 +188,31 @@ describe("plan lifecycle", () => {
         const status = stored?.status;
 
         if (expected.outcome === "Ready") {
-          expect(outcome).toStrictEqual(planOutcome.Ready({ draft: valid }));
-          expect(status).toStrictEqual(
-            PlanStatusSchema.cases.Ready.make({ draft: valid })
+          expect(Predicate.isTagged(outcome, "Ready")).toBe(true);
+
+          const saved = Predicate.isTagged(outcome, "Ready")
+            ? outcome.draft
+            : undefined;
+
+          const sessions = (saved?.weeks ?? []).flatMap(
+            (week) => week.sessions
           );
+
+          expect(withoutIds(saved)).toStrictEqual(valid);
+          expect(new Set(sessions.map((session) => session.id)).size).toBe(
+            sessions.length
+          );
+          expect(status).toStrictEqual(
+            PlanStatusSchema.cases.Ready.make({
+              phases: valid.phases,
+              rationale: valid.rationale,
+            })
+          );
+          expect(stored?.blocks.map((block) => block.weeks)).toStrictEqual([
+            saved?.weeks,
+          ]);
         } else {
+          expect(stored?.blocks).toStrictEqual([]);
           expect(Predicate.isTagged(outcome, "Failed")).toBe(true);
           expect(
             status !== undefined && PlanStatusSchema.guards.Failed(status)

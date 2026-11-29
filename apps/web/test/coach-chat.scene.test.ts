@@ -5,10 +5,13 @@ import type {
 } from "@rat-stack/core/contracts";
 import {
   AthleteIdSchema,
+  BlockStatusSchema,
   ChoicesBlockSchema,
   GoalCardBlockSchema,
+  NextBlockCardBlockSchema,
   PlanIdSchema,
   PlanStatusSchema,
+  SessionIdSchema,
 } from "@rat-stack/core/contracts";
 import { Option, Schema } from "effect";
 import {
@@ -31,7 +34,11 @@ import { SendTurn } from "../src/client/coach/chat/command.js";
 import { Message as ChatMessage } from "../src/client/coach/chat/message.js";
 import type { ChatModel } from "../src/client/coach/chat/model.js";
 import { ChatEntry } from "../src/client/coach/chat/model.js";
-import { PollPlan, RequestPlan } from "../src/client/coach/command.js";
+import {
+  PollPlan,
+  RequestNextBlock,
+  RequestPlan,
+} from "../src/client/coach/command.js";
 import { Message } from "../src/client/coach/message.js";
 import type { CoachModel } from "../src/client/coach/model.js";
 import {
@@ -90,26 +97,21 @@ const failedTurn = (reason: "limit" | "timeout" | "unavailable") =>
 
 const pending: PlanRecord = {
   athlete: Schema.decodeSync(AthleteIdSchema)("athlete"),
+  blocks: [],
   createdAt: "2026-11-23T10:00:00.000Z",
   goal,
   id: Schema.decodeSync(PlanIdSchema)("0f8fad5b-d9cb-469f-a165-70867728950e"),
+  role: "draft",
   status: Pending.make({}),
 };
 
 const ready: PlanRecord = {
   ...pending,
-  status: Ready.make({
-    draft: {
-      phases: [
-        {
-          focus: "aerobic volume",
-          fromWeek: 1,
-          name: "Base",
-          toWeek: 26,
-          weeklyMinutes: { high: 600, low: 480 },
-        },
-      ],
-      rationale: "Build the engine first.",
+  blocks: [
+    {
+      block: 1,
+      phase: "Base",
+      status: BlockStatusSchema.cases.Ready.make({}),
       weeks: [
         {
           focus: "Easy volume",
@@ -118,14 +120,31 @@ const ready: PlanRecord = {
               day: 2,
               description: "Technique",
               durationMinutes: 45,
+              id: Schema.decodeSync(SessionIdSchema)(
+                "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+              ),
               kind: "easy",
               sport: "swim",
+              steps: [],
+              title: "Technique swim",
             },
           ],
           week: 1,
         },
       ],
     },
+  ],
+  status: Ready.make({
+    phases: [
+      {
+        focus: "aerobic volume",
+        fromWeek: 1,
+        name: "Base",
+        toWeek: 26,
+        weeklyMinutes: { high: 600, low: 480 },
+      },
+    ],
+    rationale: "Build the engine first.",
   }),
 };
 
@@ -202,6 +221,77 @@ describe("coach chat", () => {
       click(role("button", { name: "View plan" })),
       expect(text("Build the engine first.")).toExist(),
       expect(role("textbox", { name: "Message the coach" })).not.toExist()
+    );
+  });
+
+  test("plans the next block from the check-in card and follows it on the plan page", () => {
+    const checkIn = {
+      summary: "Base felt easy. Missed one long ride for work.",
+    };
+
+    const active: PlanRecord = { ...ready, role: "active" };
+
+    const planning: PlanRecord = {
+      ...active,
+      blocks: [
+        ...active.blocks,
+        {
+          block: 2,
+          checkIn,
+          phase: "Base",
+          status: BlockStatusSchema.cases.Pending.make({}),
+          weeks: [],
+        },
+      ],
+    };
+
+    const detailed: PlanRecord = {
+      ...planning,
+      blocks: [
+        ...active.blocks,
+        {
+          block: 2,
+          checkIn,
+          phase: "Base",
+          status: BlockStatusSchema.cases.Ready.make({}),
+          weeks: [{ focus: "Longer rides", sessions: [], week: 2 }],
+        },
+      ],
+    };
+
+    scene(
+      { update, view },
+      given({
+        ...withEntries([
+          coach({
+            block: NextBlockCardBlockSchema.make({
+              checkIn,
+              planId: active.id,
+            }),
+            kind: "answer",
+            text: "Here is what I will plan from.",
+          }),
+        ]),
+        plans: [active],
+      }),
+      expect(text(checkIn.summary)).toExist(),
+      click(role("button", { name: "Plan next block" })),
+      Command.expectHas(RequestNextBlock({ checkIn, planId: active.id })),
+      Command.resolve(
+        RequestNextBlock,
+        Message.RequestedBlock({ record: planning })
+      ),
+      expect(
+        text(
+          "Planning weeks 2–5 (Base) from your check-in and recent training…"
+        )
+      ).toExist(),
+      Command.resolve(
+        PollPlan({ planId: active.id }),
+        Message.PolledPlan({ record: detailed })
+      ),
+      expect(text("Week 2: Longer rides")).toExist(),
+      expect(text(/Planning weeks/u)).not.toExist()
     );
   });
 

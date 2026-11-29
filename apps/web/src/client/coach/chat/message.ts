@@ -1,5 +1,6 @@
 import { DatePicker } from "@foldkit/ui";
 import {
+  CheckInSchema,
   CoachReplySchema,
   PlanIdSchema,
   TrainingGoalSchema,
@@ -19,6 +20,7 @@ export const Message = defineMessageUnion({
   ClickedChange: {},
   ClickedCreatePlan: { goal: TrainingGoalSchema },
   ClickedNewChat: {},
+  ClickedPlanBlock: { checkIn: CheckInSchema, planId: PlanIdSchema },
   ClickedRetry: {},
   ClickedRetryPlan: { goal: TrainingGoalSchema },
   ClickedViewPlan: { planId: PlanIdSchema },
@@ -36,6 +38,7 @@ export type ChatMessage = typeof Message.Type;
 
 export const OutMessage = defineMessageUnion({
   ConfirmedGoal: { goal: TrainingGoalSchema },
+  ConfirmedNextBlock: { checkIn: CheckInSchema, planId: PlanIdSchema },
   SelectedPlan: { planId: PlanIdSchema },
 });
 

@@ -17,3 +17,5 @@ export { SignIn } from "./sign-in.js";
 export { SessionCookieJar } from "./session-cookie-jar.js";
 
 export { SignInCaller, type Caller } from "./sign-in-caller.js";
+
+export { WorkoutFiles } from "./workout-files.js";

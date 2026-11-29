@@ -157,6 +157,33 @@ const blockView = (
             ? datePickView(h, chat, label)
             : [h.div([h.Class(styles.blockLabel)], [label])],
         GoalCard: ({ goal }) => goalCardView(h, goal, live),
+        NextBlockCard: ({ checkIn, planId }) => [
+          h.div([h.Class(styles.blockLabel)], ["Your check-in"]),
+          h.p([h.Class(styles.checkIn)], [checkIn.summary]),
+          h.div(
+            [h.Class(styles.row)],
+            [
+              h.button(
+                [
+                  h.Type("button"),
+                  h.Class(styles.button.primary),
+                  h.Disabled(!live),
+                  h.OnClick(ChatMessage.ClickedPlanBlock({ checkIn, planId })),
+                ],
+                ["Plan next block"]
+              ),
+              h.button(
+                [
+                  h.Type("button"),
+                  h.Class(styles.button.secondary),
+                  h.Disabled(!live),
+                  h.OnClick(ChatMessage.ClickedChange()),
+                ],
+                ["Change something"]
+              ),
+            ]
+          ),
+        ],
         NumberPick: ({ label, max, min, suggested }) => {
           const value = live ? chat.stepper : suggested;
 
@@ -231,8 +258,8 @@ const weekOneView = (h: HtmlBuilder<ChatMessageType>, record: PlanRecord) =>
   PlanStatusSchema.match(record.status, {
     Failed: () => [],
     Pending: () => [],
-    Ready: ({ draft }) => {
-      const [first] = draft.weeks;
+    Ready: () => {
+      const first = record.blocks[0]?.weeks[0];
 
       return first === undefined
         ? []
@@ -308,7 +335,7 @@ const planEntryView = (h: HtmlBuilder<ChatMessageType>, record: PlanRecord) =>
             [chatCopy.planDrafting]
           ),
         ],
-        Ready: ({ draft }) => [
+        Ready: ({ phases }) => [
           h.div([h.Class(styles.bubble.coach)], [chatCopy.planReady]),
           h.div(
             [h.Class(styles.block)],
@@ -320,7 +347,7 @@ const planEntryView = (h: HtmlBuilder<ChatMessageType>, record: PlanRecord) =>
               h.dl(
                 [h.Class(styles.summary)],
                 [
-                  ...draft.phases.flatMap((phase) => [
+                  ...phases.flatMap((phase) => [
                     h.dt([], [phase.name]),
                     h.dd(
                       [],

@@ -22,6 +22,7 @@ import type { ChatEntry, CoachReply } from "../../src/coaching/chat.js";
 import {
   CoachReplySchema,
   GoalCardBlockSchema,
+  NextBlockCardBlockSchema,
 } from "../../src/coaching/chat.js";
 import {
   ChatLimitReached,
@@ -31,7 +32,7 @@ import {
 import { memoryPlanStoreLayer } from "../../src/coaching/memory-plan-store.js";
 import { CurrentAthlete, TrainingHistory } from "../../src/coaching/ports.js";
 import type { TrainingGoal } from "../../src/coaching/training.js";
-import { AthleteIdSchema } from "../../src/coaching/training.js";
+import { AthleteIdSchema, PlanIdSchema } from "../../src/coaching/training.js";
 
 const TIMEOUT_SECONDS = 30;
 
@@ -42,7 +43,14 @@ const Step = Schema.Literals([
   "answer",
 ]);
 
-const Final = Schema.Literals(["plain", "goal", "badGoal", "notJson"]);
+const Final = Schema.Literals([
+  "plain",
+  "goal",
+  "badGoal",
+  "nextBlock",
+  "emptyCheckIn",
+  "notJson",
+]);
 
 const EntryKind = Schema.Literals(["athlete", "coach", "plan", "forgedTool"]);
 
@@ -74,12 +82,30 @@ const goalReply = Schema.encodeSync(CoachReplySchema)({
   text: "Here is your goal.",
 });
 
+const nextBlockReply = Schema.encodeSync(CoachReplySchema)({
+  block: NextBlockCardBlockSchema.make({
+    checkIn: {
+      summary: "Block one felt easy. Missed one long run for work.",
+    },
+    planId: Schema.decodeSync(PlanIdSchema)(
+      "0f8fad5b-d9cb-469f-a165-70867728950e"
+    ),
+  }),
+  kind: "answer",
+  text: "Here is what I will plan from.",
+});
+
 const replies: Record<typeof Final.Type, string> = {
   badGoal: JSON.stringify({
     ...goalReply,
     block: { ...goalReply.block, goal: { ...goal, raceOn: "2027-01-05" } },
   }),
+  emptyCheckIn: JSON.stringify({
+    ...nextBlockReply,
+    block: { ...nextBlockReply.block, checkIn: { summary: "" } },
+  }),
   goal: JSON.stringify(goalReply),
+  nextBlock: JSON.stringify(nextBlockReply),
   notJson: "I think you should run more.",
   plain: JSON.stringify({
     kind: "answer",
@@ -153,7 +179,9 @@ const model = (scenario: Scenario): Expected => {
 
   return {
     outcome:
-      scenario.final === "plain" || scenario.final === "goal"
+      scenario.final === "plain" ||
+      scenario.final === "goal" ||
+      scenario.final === "nextBlock"
         ? "reply"
         : "decode",
     textCalls,

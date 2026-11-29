@@ -68,6 +68,7 @@ export {
   SignInCaller,
   SuuntoLink,
   TrainingHistory,
+  WorkoutFiles,
   type Caller,
   type SuuntoGrant,
 } from "./coaching/ports.js";
@@ -79,7 +80,26 @@ export {
   suuntoConnectionCapabilities,
 } from "./coaching/suunto-connection.js";
 
+export { exportPlan, planFileCapabilities } from "./coaching/export-plan.js";
+
+export { activatePlan, requestNextBlock } from "./coaching/plan-blocks.js";
+
+export { matchSessions, planProgress } from "./coaching/plan-progress.js";
+
 export {
+  blockMachine,
+  blockOutcome,
+  recentWeeklyMinutes,
+  runBlockMachine,
+  type BlockOutcome,
+} from "./coaching/block-machine.js";
+
+export { PlanJobSchema, type PlanJob } from "./coaching/plan-job.js";
+
+export type { BlockRequest } from "./coaching/coach.js";
+
+export {
+  identifyDraft,
   planMachine,
   planOutcome,
   runPlanMachine,
@@ -88,7 +108,11 @@ export {
 
 export {
   baselineWeeklyMinutes,
+  checkBlock,
   checkPlan,
+  sessionViolations,
+  TargetBoundsSchema,
+  type TargetBounds,
   detailedWeekCount,
   phaseAllowedMinutes,
   PlanPolicySchema,
@@ -102,16 +126,25 @@ export { CoachingConfig } from "./coaching/coaching-config.js";
 
 export { localPlanRunsLayer } from "./coaching/local-plan-runs.js";
 
-export { planRunSettings, runPlan } from "./coaching/plan-run.js";
+export {
+  pendingBlock,
+  planRunSettings,
+  runBlock,
+  runPlan,
+} from "./coaching/plan-run.js";
 
 export { memoryPlanStoreLayer } from "./coaching/memory-plan-store.js";
 
 export {
   CoachUnavailable,
+  NoBlockLeft,
+  PlanNotActive,
+  PlanNotReady,
   PlanRejected,
   PlanStoreUnavailable,
   SuuntoConnectionFailed,
   SuuntoNotConnected,
   TrainingHistoryUnavailable,
   UnknownPlan,
+  UnknownSession,
 } from "./coaching/errors.js";

@@ -14,15 +14,19 @@ import {
   trainingSummary,
 } from "../../src/coaching/coaching.js";
 import { memoryPlanStoreLayer } from "../../src/coaching/memory-plan-store.js";
-import type { PlanRecord } from "../../src/coaching/plan-record.js";
+import type { PlanJob } from "../../src/coaching/plan-job.js";
+import { PlanJobSchema } from "../../src/coaching/plan-job.js";
+import { identifyDraft } from "../../src/coaching/plan-machine.js";
 import { PlanStatusSchema } from "../../src/coaching/plan-record.js";
 import {
   CurrentAthlete,
   PlanRuns,
+  PlanStore,
   TrainingHistory,
 } from "../../src/coaching/ports.js";
-import type { TrainingGoal } from "../../src/coaching/training.js";
+import type { PlanDraft, TrainingGoal } from "../../src/coaching/training.js";
 import { AthleteIdSchema } from "../../src/coaching/training.js";
+import { easySteps } from "./fixtures.js";
 
 const athlete = Schema.decodeSync(AthleteIdSchema);
 
@@ -33,6 +37,36 @@ const goal: TrainingGoal = {
   startsOn: "2026-11-09",
   title: "Half marathon",
   weeks: 10,
+};
+
+const oneWeekDraft: PlanDraft = {
+  phases: [
+    {
+      focus: "Aerobic base",
+      fromWeek: 1,
+      name: "Base",
+      toWeek: 10,
+      weeklyMinutes: { high: 200, low: 120 },
+    },
+  ],
+  rationale: "Build from your recent running.",
+  weeks: [
+    {
+      focus: "Easy volume",
+      sessions: [
+        {
+          day: 2,
+          description: "Easy 40 min",
+          durationMinutes: 40,
+          kind: "easy",
+          sport: "run",
+          steps: easySteps(40),
+          title: "Easy run",
+        },
+      ],
+      week: 1,
+    },
+  ],
 };
 
 const historyFor = (connected: boolean) =>
@@ -106,18 +140,20 @@ const chatLayer = (prompts: Ref.Ref<readonly Prompt.Prompt[]>) =>
   );
 
 const harness = Effect.fn("harness")(function* harness(connected: boolean) {
-  const started = yield* Ref.make<readonly PlanRecord[]>([]);
+  const started = yield* Ref.make<readonly PlanJob[]>([]);
 
   const runs = Layer.succeed(
     PlanRuns,
     PlanRuns.of({
-      start: (record) => Ref.update(started, (all) => [...all, record]),
+      start: (job) => Ref.update(started, (all) => [...all, job]),
     })
   );
 
   return {
     layer: Layer.mergeAll(
-      memoryPlanStoreLayer.pipe(Layer.provide(SecureRandom.layerWebCrypto)),
+      memoryPlanStoreLayer.pipe(
+        Layer.provideMerge(SecureRandom.layerWebCrypto)
+      ),
       historyFor(connected),
       runs
     ),
@@ -173,7 +209,9 @@ describe("coaching capabilities", () => {
       expect(record.goal).toStrictEqual(goal);
       expect(reread).toStrictEqual(record);
       expect(plans).toStrictEqual([record]);
-      expect(yield* Ref.get(started)).toStrictEqual([record]);
+      expect(yield* Ref.get(started)).toStrictEqual([
+        PlanJobSchema.cases.FirstDraft.make({ record }),
+      ]);
     })
   );
 
@@ -181,21 +219,35 @@ describe("coaching capabilities", () => {
     Effect.gen(function* isolatesAthletes() {
       const { layer } = yield* harness(true);
 
-      const { error, others } = yield* Effect.gen(function* crossRead() {
-        const created = yield* requestPlan
-          .handler(goal)
-          .pipe(Effect.provideService(CurrentAthlete, athlete("a")));
+      const { error, others, own, saved } = yield* Effect.gen(
+        function* crossRead() {
+          const created = yield* requestPlan
+            .handler(goal)
+            .pipe(Effect.provideService(CurrentAthlete, athlete("a")));
 
-        return yield* Effect.gen(function* asOther() {
-          return {
-            error: yield* readPlan
-              .handler({ planId: created.id })
-              .pipe(Effect.flip),
-            others: yield* listPlans.handler({}),
-          };
-        }).pipe(Effect.provideService(CurrentAthlete, athlete("b")));
-      }).pipe(Effect.provide(layer));
+          const identified = yield* identifyDraft(oneWeekDraft);
+          yield* (yield* PlanStore).complete(created.id, identified);
 
+          const ownRecord = yield* readPlan
+            .handler({ planId: created.id })
+            .pipe(Effect.provideService(CurrentAthlete, athlete("a")));
+
+          return yield* Effect.gen(function* asOther() {
+            return {
+              error: yield* readPlan
+                .handler({ planId: created.id })
+                .pipe(Effect.flip),
+              others: yield* listPlans.handler({}),
+              own: ownRecord,
+              saved: identified,
+            };
+          }).pipe(Effect.provideService(CurrentAthlete, athlete("b")));
+        }
+      ).pipe(Effect.provide(layer));
+
+      expect(own.blocks.map((block) => block.weeks)).toStrictEqual([
+        saved.weeks,
+      ]);
       expect(error._tag).toBe("UnknownPlan");
       expect(others).toStrictEqual([]);
     })

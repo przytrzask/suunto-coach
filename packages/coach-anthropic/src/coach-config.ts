@@ -5,7 +5,7 @@ export class AnthropicCoachConfig extends ConfigService.Service<AnthropicCoachCo
   "@rat-stack/coach-anthropic/AnthropicCoachConfig",
   {
     apiKey: Config.Redacted("ANTHROPIC_API_KEY"),
-    maxTokens: Config.Int("COACH_MAX_TOKENS").pipe(Config.withDefault(16_000)),
+    maxTokens: Config.Int("COACH_MAX_TOKENS").pipe(Config.withDefault(24_000)),
     model: Config.String("COACH_MODEL").pipe(
       Config.withDefault("claude-sonnet-5-5")
     ),

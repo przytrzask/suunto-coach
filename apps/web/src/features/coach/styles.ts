@@ -1,3 +1,5 @@
+import type { Zone } from "./profile.js";
+
 export const page =
   "mx-auto my-8 max-w-2xl px-4 font-sans text-foreground antialiased";
 
@@ -35,6 +37,14 @@ export const button = {
   primary: `${buttonBase} bg-primary text-primary-foreground shadow-xs hover:bg-primary/90`,
   secondary: `${buttonBase} border bg-background shadow-xs hover:bg-accent hover:text-accent-foreground`,
 };
+
+export const fileLink = `${buttonBase} h-7 border bg-background px-2.5 py-1 text-xs shadow-xs hover:bg-accent hover:text-accent-foreground`;
+
+export const planActions = "my-3 flex flex-wrap items-center gap-2";
+
+export const planActionsNote = "text-sm text-muted-foreground";
+
+export const sessionFoot = "flex items-start justify-between gap-2";
 
 export const refusal = "text-sm text-destructive";
 
@@ -123,11 +133,65 @@ export const planMeta = "text-sm text-muted-foreground";
 
 export const rationale = "my-4 text-muted-foreground";
 
-export const week = "my-5";
+export const phases = "my-5";
 
-export const weekHeading = "mb-2 font-semibold";
+export const phasesHeading = "mb-2 font-semibold";
 
 export const sessionList = "grid list-disc gap-1 pl-5 text-sm";
+
+export const week = "my-5 overflow-hidden rounded-lg border";
+
+export const weekHeader =
+  "flex items-baseline justify-between gap-3 border-b px-4 py-3";
+
+export const weekHeading = "font-semibold";
+
+export const weekMeta = "shrink-0 text-xs text-muted-foreground tabular-nums";
+
+export const sessionGrid = "grid sm:grid-cols-2";
+
+export const sessionCard =
+  "grid content-start gap-1 border-b p-4 sm:odd:border-r";
+
+export const sessionHead = "flex items-center justify-between gap-2";
+
+export const sessionDay = "text-xs text-muted-foreground";
+
+export const sessionPills = "flex items-center gap-1";
+
+export const progress = {
+  done: "rounded-full bg-success px-2 text-[0.7rem] text-success-foreground",
+  missed:
+    "rounded-full border border-destructive/40 px-2 text-[0.7rem] text-destructive",
+};
+
+export const sportPill =
+  "rounded-full border px-2 text-[0.7rem] text-muted-foreground";
+
+export const sessionTitle = "font-semibold";
+
+export const sessionTarget =
+  "flex items-baseline justify-between gap-2 text-sm";
+
+export const sessionTargetText = "font-medium tabular-nums";
+
+export const sessionDuration = "shrink-0 text-muted-foreground tabular-nums";
+
+export const profile =
+  "my-1.5 flex h-11 items-end gap-px overflow-hidden rounded-md bg-muted";
+
+export const profileBar = "block";
+
+export const zone: Record<Zone, string> = {
+  1: "bg-[#a3acb9]",
+  2: "bg-[#5b84b1]",
+  3: "bg-[#5a9a6e]",
+  4: "bg-[#d1a443]",
+  5: "bg-[#d4763b]",
+  6: "bg-[#b9453e]",
+};
+
+export const sessionDescription = "text-xs text-muted-foreground";
 
 export const dialog =
   "m-auto bg-transparent p-0 open:flex items-center justify-center backdrop:bg-transparent";
@@ -184,6 +248,10 @@ export const block = "grid gap-3 rounded-lg border bg-background p-3 shadow-xs";
 export const blockInactive = `${block} opacity-55`;
 
 export const blockLabel = "text-[0.8125rem] font-medium";
+
+export const checkIn = "my-1.5 text-sm text-muted-foreground";
+
+export const blockNotice = "my-5 rounded-lg border px-4 py-3 text-sm";
 
 export const choices = "flex flex-wrap gap-2";
 

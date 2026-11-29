@@ -33,6 +33,7 @@ export default defineConfig({
             !pathname.startsWith("/rpc/") &&
             !pathname.startsWith("/suunto/") &&
             !pathname.startsWith("/auth/") &&
+            !pathname.startsWith("/plans/") &&
             !pathname.startsWith("/dev/")
           ) {
             next();

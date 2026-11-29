@@ -1,4 +1,5 @@
 import {
+  CheckInSchema,
   EmailSchema,
   PlanIdSchema,
   TrainingGoalSchema,
@@ -58,6 +59,16 @@ export const PollPlan = Command.define("PollPlan", {
   messages: [Message.PolledPlan, Message.FailedPoll],
 });
 
+export const ReadPlan = Command.define("ReadPlan", {
+  args: { planId: PlanIdSchema },
+  execute: ({ planId }) =>
+    CoachClient.use((client) => client.readPlan({ planId })).pipe(
+      Effect.map((record) => Message.PolledPlan({ record })),
+      Effect.orElseSucceed(() => Message.FailedRead({ planId }))
+    ),
+  messages: [Message.PolledPlan, Message.FailedRead],
+});
+
 const LINK_UNREACHABLE =
   "The sign-in request did not reach the server. Try again in a moment.";
 
@@ -98,4 +109,74 @@ export const RequestSignInLink = Command.define("RequestSignInLink", {
       )
     ),
   messages: [Message.SentLink, Message.RefusedLink],
+});
+
+const ACTIVATE_UNREACHABLE =
+  "Starting the plan did not reach the coach. Try again in a moment.";
+
+export const ActivatePlan = Command.define("ActivatePlan", {
+  args: { planId: PlanIdSchema },
+  execute: ({ planId }) =>
+    CoachClient.use((client) => client.activatePlan({ planId })).pipe(
+      Effect.map((record) => Message.ActivatedPlan({ record })),
+      Effect.catchTags({
+        PlanNotReady: (refusal) =>
+          Effect.succeed(
+            Message.RefusedActivation({ message: refusal.message, planId })
+          ),
+        PlanStoreUnavailable: (refusal) =>
+          Effect.succeed(
+            Message.RefusedActivation({ message: refusal.message, planId })
+          ),
+        UnknownPlan: (refusal) =>
+          Effect.succeed(
+            Message.RefusedActivation({ message: refusal.message, planId })
+          ),
+      }),
+      Effect.orElseSucceed(() =>
+        Message.RefusedActivation({ message: ACTIVATE_UNREACHABLE, planId })
+      )
+    ),
+  messages: [Message.ActivatedPlan, Message.RefusedActivation],
+});
+
+const BLOCK_UNREACHABLE =
+  "The request for the next block did not reach the coach. Try again in a moment.";
+
+export const RequestNextBlock = Command.define("RequestNextBlock", {
+  args: { checkIn: CheckInSchema, planId: PlanIdSchema },
+  execute: ({ checkIn, planId }) =>
+    CoachClient.use((client) =>
+      client.requestNextBlock({ checkIn, planId })
+    ).pipe(
+      Effect.map((record) => Message.RequestedBlock({ record })),
+      Effect.catchTags({
+        NoBlockLeft: (refusal) =>
+          Effect.succeed(Message.RefusedBlock({ message: refusal.message })),
+        PlanNotActive: (refusal) =>
+          Effect.succeed(Message.RefusedBlock({ message: refusal.message })),
+        PlanNotReady: (refusal) =>
+          Effect.succeed(Message.RefusedBlock({ message: refusal.message })),
+        PlanStoreUnavailable: (refusal) =>
+          Effect.succeed(Message.RefusedBlock({ message: refusal.message })),
+        SuuntoNotConnected: (refusal) =>
+          Effect.succeed(Message.RefusedBlock({ message: refusal.message })),
+        UnknownPlan: (refusal) =>
+          Effect.succeed(Message.RefusedBlock({ message: refusal.message })),
+      }),
+      Effect.orElseSucceed(() =>
+        Message.RefusedBlock({ message: BLOCK_UNREACHABLE })
+      )
+    ),
+  messages: [Message.RequestedBlock, Message.RefusedBlock],
+});
+
+export const LoadProgress = Command.define("LoadProgress", {
+  args: { planId: PlanIdSchema },
+  execute: ({ planId }) =>
+    CoachClient.use((client) => client.planProgress({ planId })).pipe(
+      Effect.map((progress) => Message.LoadedProgress({ planId, progress })),
+      Effect.orElseSucceed(() => Message.FailedProgress({ planId }))
+    ),
+  messages: [Message.LoadedProgress, Message.FailedProgress],
 });

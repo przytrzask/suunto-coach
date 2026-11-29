@@ -8,7 +8,7 @@ import {
   weekMinutes,
 } from "../../src/coaching/plan-rules.js";
 import { IsoDateSchema } from "../../src/coaching/training.js";
-import type { PlanWeek } from "../../src/coaching/training.js";
+import type { DraftWeek } from "../../src/coaching/training.js";
 import {
   GeneratedGoal,
   GeneratedLoads,
@@ -33,7 +33,7 @@ const Fraction = Schema.Finite.check(
   Schema.isBetween({ maximum: 1, minimum: 0 })
 );
 
-const peakBefore = (weeks: readonly PlanWeek[], baseline: number) => {
+const peakBefore = (weeks: readonly DraftWeek[], baseline: number) => {
   let peak = baseline;
 
   for (const week of weeks) {

@@ -10,6 +10,7 @@ import {
   trainingSummaryContract,
 } from "../contracts.js";
 import { SuuntoNotConnected, UnknownPlan } from "./errors.js";
+import { PlanJobSchema } from "./plan-job.js";
 import {
   CurrentAthlete,
   PlanRuns,
@@ -28,7 +29,9 @@ export const requestPlan = implement(requestPlanContract, (goal) =>
     }
 
     const record = yield* (yield* PlanStore).create(athlete, goal);
-    yield* (yield* PlanRuns).start(record);
+    yield* (yield* PlanRuns).start(
+      PlanJobSchema.cases.FirstDraft.make({ record })
+    );
 
     return record;
   })

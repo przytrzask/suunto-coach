@@ -5,7 +5,8 @@ import {
   join,
   setupEffect,
 } from "@xstate/effect";
-import { Cause, Data, DateTime, Effect, Result, Schema } from "effect";
+import { Cause, Data, DateTime, Effect, Result, Schema, pipe } from "effect";
+import { SecureRandom } from "effect/crypto/SecureRandom";
 import { types } from "xstate";
 
 import { SuuntoNotConnected as SuuntoNotConnectedError } from "./errors.js";
@@ -16,20 +17,26 @@ import type { PlanPolicy, PlanViolation } from "./plan-rules.js";
 import {
   PlanPolicySchema,
   PlanViolationSchema,
+  TargetBoundsSchema,
   baselineWeeklyMinutes,
   checkPlan,
 } from "./plan-rules.js";
 import { Coach, PlanStore, TrainingHistory } from "./ports.js";
-import type { PlanDraft, TrainingHistoryData } from "./training.js";
+import type {
+  IdentifiedDraft,
+  PlanDraft,
+  TrainingHistoryData,
+} from "./training.js";
 import {
   PlanDraftSchema,
+  SessionIdSchema,
   TrainingGoalSchema,
   TrainingHistorySchema,
 } from "./training.js";
 
 export type PlanOutcome = Data.TaggedEnum<{
   Failed: { readonly reason: PlanFailureReason };
-  Ready: { readonly draft: PlanDraft };
+  Ready: { readonly draft: IdentifiedDraft };
 }>;
 
 export const planOutcome = Data.taggedEnum<PlanOutcome>();
@@ -86,6 +93,7 @@ const draftPlan = createEffectLogic({
         history: input.history,
         rampRatio: input.rampRatio,
         rejected: input.rejected,
+        targets: input.targets,
       })
     ),
   schemas: {
@@ -95,13 +103,43 @@ const draftPlan = createEffectLogic({
       history: TrainingHistorySchema,
       rampRatio: Schema.Finite,
       rejected: Schema.Array(PlanViolationSchema),
+      targets: TargetBoundsSchema,
     }),
   },
 });
 
+const newSessionId = SecureRandom.use((random) => random.uuidV4()).pipe(
+  Effect.flatMap(Schema.decodeEffect(SessionIdSchema)),
+  Effect.orDie
+);
+
+export const identifySessions = (week: PlanDraft["weeks"][number]) =>
+  pipe(
+    week.sessions,
+    Effect.forEach((session) =>
+      newSessionId.pipe(Effect.map((id) => ({ ...session, id })))
+    ),
+    Effect.map((sessions) => ({ ...week, sessions }))
+  );
+
+export const identifyDraft = (draft: PlanDraft) =>
+  pipe(
+    draft.weeks,
+    Effect.forEach(identifySessions),
+    Effect.map((weeks): IdentifiedDraft => ({
+      phases: draft.phases,
+      rationale: draft.rationale,
+      weeks,
+    }))
+  );
+
 const savePlan = createEffectLogic({
   effect: ({ input }) =>
-    PlanStore.use((store) => store.complete(input.record.id, input.draft)),
+    identifyDraft(input.draft).pipe(
+      Effect.tap((identified) =>
+        PlanStore.use((store) => store.complete(input.record.id, identified))
+      )
+    ),
   schemas: {
     input: Schema.Struct({ draft: PlanDraftSchema, record: PlanRecordSchema }),
   },
@@ -176,6 +214,7 @@ export const planMachine = setupEffect({
             history,
             rampRatio: context.policy.rampRatio,
             rejected: context.rejected,
+            targets: context.policy.targets,
           };
         },
         onDone: ({ context, event }) => {
@@ -266,12 +305,10 @@ export const planMachine = setupEffect({
           draft: context.draft ?? { phases: [], rationale: "", weeks: [] },
           record: context.record,
         }),
-        onDone: ({ context }) => ({
+        onDone: ({ context, event }) => ({
           context: {
             ...context,
-            outcome: planOutcome.Ready({
-              draft: context.draft ?? { phases: [], rationale: "", weeks: [] },
-            }),
+            outcome: planOutcome.Ready({ draft: event.output }),
           },
           target: "ready",
         }),

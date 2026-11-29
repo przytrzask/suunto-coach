@@ -1,7 +1,17 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Coach, CoachUnavailable } from "@rat-stack/core";
-import type { PlanDraft, TrainingGoal } from "@rat-stack/core/contracts";
-import { PlanViolationSchema } from "@rat-stack/core/contracts";
+import type {
+  PlanDraft,
+  TrainingGoal,
+  WirePlanDraft,
+} from "@rat-stack/core/contracts";
+import {
+  PlanViolationSchema,
+  RepeatSchema,
+  StepLengthSchema,
+  StepSchema,
+  StepTargetSchema,
+} from "@rat-stack/core/contracts";
 import {
   ConfigProvider,
   Effect,
@@ -28,27 +38,138 @@ const goal: TrainingGoal = {
   weeks: 1,
 };
 
-const draft: PlanDraft = {
-  phases: [
-    {
-      focus: "Consistency",
-      fromWeek: 1,
-      name: "Base",
-      toWeek: 1,
-      weeklyMinutes: { high: 120, low: 90 },
-    },
-  ],
+const phases = [
+  {
+    focus: "Consistency",
+    fromWeek: 1,
+    name: "Base",
+    toWeek: 1,
+    weeklyMinutes: { high: 120, low: 90 },
+  },
+];
+
+const session = {
+  day: 2,
+  description: "Warm up, 3 × 4 min hard with 2 min jog, cool down.",
+  durationMinutes: 40,
+  kind: "intervals" as const,
+  sport: "run" as const,
+  title: "3 × 4 min hard",
+};
+
+const wireDraft: WirePlanDraft = {
+  phases,
   rationale: "Short block to build consistency.",
   weeks: [
     {
       focus: "Consistency",
       sessions: [
         {
-          day: 2,
-          description: "Easy run",
-          durationMinutes: 40,
-          kind: "easy",
-          sport: "run",
+          ...session,
+          steps: [
+            {
+              steps: [
+                {
+                  amount: 600,
+                  high: 0,
+                  intent: "warmup",
+                  length: "seconds",
+                  low: 0,
+                  name: "Warm-up",
+                  target: "easy",
+                },
+              ],
+              times: 1,
+            },
+            {
+              steps: [
+                {
+                  amount: 240,
+                  high: 1.05,
+                  intent: "work",
+                  length: "seconds",
+                  low: 1,
+                  name: "Hard",
+                  target: "speed",
+                },
+                {
+                  amount: 120,
+                  high: 0,
+                  intent: "recover",
+                  length: "seconds",
+                  low: 0,
+                  name: "Jog",
+                  target: "open",
+                },
+              ],
+              times: 3,
+            },
+            {
+              steps: [
+                {
+                  amount: 0,
+                  high: 0,
+                  intent: "cooldown",
+                  length: "untilLap",
+                  low: 0,
+                  name: "Cool down",
+                  target: "easy",
+                },
+              ],
+              times: 1,
+            },
+          ],
+        },
+      ],
+      week: 1,
+    },
+  ],
+};
+
+const { Effort, Open, Speed } = StepTargetSchema.cases;
+
+const { Time, UntilLap } = StepLengthSchema.cases;
+
+const draft: PlanDraft = {
+  phases,
+  rationale: "Short block to build consistency.",
+  weeks: [
+    {
+      focus: "Consistency",
+      sessions: [
+        {
+          ...session,
+          steps: [
+            StepSchema.make({
+              intent: "warmup",
+              length: Time.make({ seconds: 600 }),
+              name: "Warm-up",
+              target: Effort.make({ label: "easy" }),
+            }),
+            RepeatSchema.make({
+              steps: [
+                StepSchema.make({
+                  intent: "work",
+                  length: Time.make({ seconds: 240 }),
+                  name: "Hard",
+                  target: Speed.make({ high: 1.05, low: 1 }),
+                }),
+                StepSchema.make({
+                  intent: "recover",
+                  length: Time.make({ seconds: 120 }),
+                  name: "Jog",
+                  target: Open.make({}),
+                }),
+              ],
+              times: 3,
+            }),
+            StepSchema.make({
+              intent: "cooldown",
+              length: UntilLap.make({}),
+              name: "Cool down",
+              target: Effort.make({ label: "easy" }),
+            }),
+          ],
         },
       ],
       week: 1,
@@ -132,6 +253,11 @@ const ask = (rejected: Parameters<Coach["Service"]["draft"]>[0]["rejected"]) =>
       history: { from: "2026-10-19", to: "2026-11-16", workouts: [] },
       rampRatio: 0.1,
       rejected,
+      targets: {
+        heartRate: { max: 1, min: 0.5 },
+        power: { max: 1.5, min: 0.4 },
+        speed: { max: 1.3, min: 0.5 },
+      },
     })
   );
 
@@ -160,37 +286,40 @@ const userText = (body: typeof RequestBody.Type) =>
     .join("\n");
 
 describe("Anthropic coach", () => {
-  it.effect("decodes a structured plan and asks for JSON-schema output", () =>
-    Effect.gen(function* decodesPlan() {
-      const { bodies, layer } = yield* harness({
-        body: message(JSON.stringify(draft)),
-        kind: "body",
-        status: 200,
-      });
+  it.effect(
+    "decodes the flat wire plan into steps and repeats, asking for JSON-schema output",
+    () =>
+      Effect.gen(function* decodesPlan() {
+        const { bodies, layer } = yield* harness({
+          body: message(JSON.stringify(wireDraft)),
+          kind: "body",
+          status: 200,
+        });
 
-      const rejected = [
-        PlanViolationSchema.cases.RampTooSteep.make({
-          allowedMinutes: 132,
-          receivedMinutes: 200,
-          week: 1,
-        }),
-      ];
+        const rejected = [
+          PlanViolationSchema.cases.RampTooSteep.make({
+            allowedMinutes: 132,
+            receivedMinutes: 200,
+            week: 1,
+          }),
+        ];
 
-      const result = yield* ask(rejected).pipe(Effect.provide(layer));
-      const [sent] = yield* Ref.get(bodies);
-      const body = yield* Schema.decodeUnknownEffect(RequestBody)(sent);
+        const result = yield* ask(rejected).pipe(Effect.provide(layer));
+        const [sent] = yield* Ref.get(bodies);
+        const body = yield* Schema.decodeUnknownEffect(RequestBody)(sent);
 
-      expect(result).toStrictEqual(draft);
-      expect(body.model).toBe("claude-sonnet-5-5");
-      expect(userText(body)).toContain("the most allowed there is 132");
-      expect(userText(body)).toContain("at most 3");
-    })
+        expect(result).toStrictEqual(draft);
+        expect(body.model).toBe("claude-sonnet-5-5");
+        expect(userText(body)).toContain("the most allowed there is 132");
+        expect(userText(body)).toContain("at most 3");
+        expect(userText(body)).toContain("power 0.4 to 1.5 of FTP");
+      })
   );
 
   it.effect("names a plan that breaks the schema as a decode failure", () =>
     Effect.gen(function* rejectsBadPlan() {
       const { layer } = yield* harness({
-        body: message(JSON.stringify({ ...draft, weeks: "lots" })),
+        body: message(JSON.stringify({ ...wireDraft, weeks: "lots" })),
         kind: "body",
         status: 200,
       });
